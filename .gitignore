@@ -1,0 +1,19 @@
+# CMake 命令行构建目录（build/ 下全是生成物）
+/build/
+
+# VS 打开文件夹时自动生成的构建目录
+/out/
+
+# VS 的个人设置、窗口布局、IntelliSense 缓存
+.vs/
+
+# VS 用户级配置
+*.user
+*.suo
+
+# 编译中间产物
+*.obj
+*.pdb
+*.ilk
+*.lib
+*.exe

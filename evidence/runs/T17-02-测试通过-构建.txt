@@ -1,0 +1,6 @@
+适用于 .NET Framework MSBuild 版本 18.6.3+84d3e95b4
+
+  sorting_core.vcxproj -> D:\Private-Project\SortingVisualizer\build\Debug\sorting_core.lib
+  sorting_app.vcxproj -> D:\Private-Project\SortingVisualizer\build\Debug\sorting_app.exe
+  TestSuite.cpp
+  sorting_tests.vcxproj -> D:\Private-Project\SortingVisualizer\build\Debug\sorting_tests.exe

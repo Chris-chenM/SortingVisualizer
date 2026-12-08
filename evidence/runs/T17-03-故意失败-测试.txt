@@ -1,0 +1,16 @@
+Test project D:/Private-Project/SortingVisualizer/build
+    Start 1: sorting_cases
+1/1 Test #1: sorting_cases ....................***Failed    0.02 sec
+[PASS] smoke: 1+1
+[FAIL] smoke: 2*3
+failures=1
+
+
+0% tests passed, 1 tests failed out of 1
+
+Total Test time (real) =   0.03 sec
+
+The following tests FAILED:
+	  1 - sorting_cases (Failed)
+Errors while running CTest
+EXITCODE=8

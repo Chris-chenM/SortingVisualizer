@@ -1,0 +1,7 @@
+Test project D:/Private-Project/SortingVisualizer/build
+    Start 1: sorting_cases
+1/1 Test #1: sorting_cases ....................   Passed    0.01 sec
+
+100% tests passed out of 1
+
+Total Test time (real) =   0.02 sec
