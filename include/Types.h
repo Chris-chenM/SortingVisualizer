@@ -30,6 +30,12 @@ enum class Algo {
     Auto
 };
 
+// 一次运行用的配置：选哪个算法、是否要求稳定
+struct RunConfig {
+    Algo algo{Algo::Bubble};
+    bool requireStable{false};
+};
+
 // 动作里的值来自哪个区域：主数组、临时数组、暂存键、基准、桶
 enum class Area { Main, Temp, Held, Pivot, Bucket, None };
 

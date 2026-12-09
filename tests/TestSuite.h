@@ -4,6 +4,20 @@
 
 #include "Types.h"
 
+// 测试用的接收者：统计动作数，可选择把每一步和累计值打印出来
+class Probe : public IStepSink {
+public:
+    explicit Probe(bool print) : print_(print) {}
+    void onStep(const Step& step, const Items& a, const Stats& stats) override;
+    int steps() const { return steps_; }
+
+private:
+    static const char* actionName(Action action);
+
+    bool print_{false};
+    int steps_{0};
+};
+
 class TestSuite {
 public:
     int runAll();

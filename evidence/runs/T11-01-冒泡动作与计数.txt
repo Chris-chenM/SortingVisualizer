@@ -1,0 +1,61 @@
+适用于 .NET Framework MSBuild 版本 18.6.3+84d3e95b4
+
+  sorting_core.vcxproj -> D:\Private-Project\SortingVisualizer\build\Debug\sorting_core.lib
+  sorting_app.vcxproj -> D:\Private-Project\SortingVisualizer\build\Debug\sorting_app.exe
+  sorting_tests.vcxproj -> D:\Private-Project\SortingVisualizer\build\Debug\sorting_tests.exe
+== 基础冒烟 ==
+[PASS] smoke: 1+1
+== T15 校验器：合法结果与伪造的假答案 ==
+[PASS] T15-01 合法结果
+[PASS] T15-02 漏项与重复编号
+[PASS] T15-03 键被篡改
+[PASS] T15-04 相邻逆序
+[PASS] T15-05 同键失序（承诺稳定）
+[PASS] T15-06 同键失序（不保证稳定）
+[PASS] T15-07 无同键时观察为 N/A
+[PASS] T15-08 长度不同
+== Ops 计数与 Scope ==
+[PASS] Ops: cmp 只看键并计一次比较
+[PASS] Ops: swapAt 交换记录
+[PASS] Ops: 交换记 1 次交换、2 次主写入
+[PASS] Ops: 自交换跳过
+[PASS] Ops: put 主数组记主写入
+[PASS] Ops: put 临时数组记临时写入
+[PASS] Ops: loop 计循环体进入次数
+[PASS] Scope: 进入记调用与深度
+[PASS] Scope: 退出后深度归零
+[PASS] Scope: 缓冲峰值
+[PASS] Scope: 缓冲释放后存活归零
+== T11 冒泡：动作序列与计数 ==
+  #1 比较 第1行 左=5#0 右=2#1 | C=1 S=0 W=0 L=2 调用=1
+  #2 交换 第2行 左=2#1 右=5#0 | C=1 S=1 W=2 L=2 调用=1
+  #3 比较 第1行 左=5#0 右=4#2 | C=2 S=1 W=2 L=3 调用=1
+  #4 交换 第2行 左=4#2 右=5#0 | C=2 S=2 W=4 L=3 调用=1
+  #5 比较 第1行 左=5#0 右=1#3 | C=3 S=2 W=4 L=4 调用=1
+  #6 交换 第2行 左=1#3 右=5#0 | C=3 S=3 W=6 L=4 调用=1
+  #7 比较 第1行 左=2#1 右=4#2 | C=4 S=3 W=6 L=6 调用=1
+  #8 比较 第1行 左=4#2 右=1#3 | C=5 S=3 W=6 L=7 调用=1
+  #9 交换 第2行 左=1#3 右=4#2 | C=5 S=4 W=8 L=7 调用=1
+  #10 比较 第1行 左=2#1 右=1#3 | C=6 S=4 W=8 L=9 调用=1
+  #11 交换 第2行 左=1#3 右=2#1 | C=6 S=5 W=10 L=9 调用=1
+  ---- 最终: 1#3 2#1 4#2 5#0  共 11 个动作
+[PASS] T11-01 冒泡结果 [1,2,4,5]
+[PASS] T11-02 原编号随记录一起移动
+[PASS] T11-03 比较 6 次
+[PASS] T11-04 交换 5 次
+[PASS] T11-05 写入 10 次
+[PASS] T11-06 循环 9 次
+[PASS] T11-07 函数调用 1 次
+[PASS] T11-08 Probe 收到动作通知
+[PASS] T11-09 开/关通知结果一致
+[PASS] T11-10 开/关通知计数一致
+[PASS] T11-11 已排序时早停 C=3 S=0 W=0 L=4
+[PASS] T11-12 空数组与单项不记调用
+failures=0
+Test project D:/Private-Project/SortingVisualizer/build
+    Start 1: sorting_cases
+1/1 Test #1: sorting_cases ....................   Passed    0.01 sec
+
+100% tests passed out of 1
+
+Total Test time (real) =   0.02 sec

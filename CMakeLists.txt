@@ -23,8 +23,11 @@ endif()
 
 add_library(sorting_core STATIC
     src/Types.cpp
+    src/Ops.cpp
+    src/Algorithms.cpp
     src/Verifier.cpp
     src/App.cpp
+    src/Console.cpp
 )
 target_include_directories(sorting_core PUBLIC include)
 # add_library(名字 STATIC 源文件...)：把列出的 .cpp 编成一个 .lib；
