@@ -22,6 +22,8 @@ endif()
 # 顺序很重要：这几行要写在 add_library 之前，否则不生效。
 
 add_library(sorting_core STATIC
+    src/Types.cpp
+    src/Verifier.cpp
     src/App.cpp
 )
 target_include_directories(sorting_core PUBLIC include)
