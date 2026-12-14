@@ -25,6 +25,7 @@ add_library(sorting_core STATIC
     src/Types.cpp
     src/Ops.cpp
     src/Algorithms.cpp
+    src/Catalog.cpp
     src/Verifier.cpp
     src/App.cpp
     src/Console.cpp

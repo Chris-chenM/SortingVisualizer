@@ -1,6 +1,7 @@
 #include "TestSuite.h"
 
 #include "Algorithms.h"
+#include "Catalog.h"
 #include "Ops.h"
 #include "Verifier.h"
 
@@ -260,6 +261,21 @@ int TestSuite::runAll() {
         check(z.size() == 2 && z[0].origin == 0 && z[1].origin == 1,
               "T03-03 [2,2] 保留两条记录且保序");
         expectVerify("T03-03 校验通过", in3, z, true, true, true, true);
+    }
+
+    std::cout << "== Catalog 目录 ==\n";
+    {
+        bool allNamed = true;
+        for (int i = 1; i <= 9; ++i) {
+            const Info& in = Catalog::info(static_cast<Algo>(i));
+            if (in.title == nullptr || in.title[0] == 0) {
+                allNamed = false;
+            }
+        }
+        check(allNamed, "Catalog: 九个编号都有名称");
+        check(Catalog::codeLine(Algo::Bubble, 0)[0] != 0, "Catalog: A1 有伪代码文本");
+        check(Catalog::codeLine(Algo::Bubble, 99)[0] == 0, "Catalog: 越界行号返回空串");
+        check(Catalog::guaranteed(Algo::Bubble), "Catalog: 冒泡承诺稳定");
     }
 
     std::cout << "failures=" << failures_ << '\n';

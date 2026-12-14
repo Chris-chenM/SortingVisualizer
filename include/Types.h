@@ -90,3 +90,10 @@ public:
     virtual ~IStepSink();
     virtual void onStep(const Step& step, const Items& a, const Stats& stats) = 0;
 };
+
+// 播放器的显示状态，Console 只读
+struct Playback {
+    bool paused{ true };              // 暂停中
+    int speedMs{ 150 };               // 当前档位：500 / 150 / 30
+    std::vector<char> marks;        // 每个下标的标记：'.' '?' 'X' '!' 等
+};
