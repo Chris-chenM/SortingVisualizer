@@ -2,6 +2,8 @@
 
 #include <string>
 
+#include "Types.h"
+
 // 终端初始化与整屏刷新：构造时把代码页切到 UTF-8、隐藏光标，析构时恢复。
 // 只在 .cpp 里包含 <windows.h>，头文件里不暴露任何 Windows 类型。
 class Console {
@@ -24,8 +26,19 @@ public:
     // 把一整帧写到左上角；调用方负责每行等宽并用空格擦掉旧内容
     void present(const std::wstring& screen);
 
+    // 拼出一帧完整画面，不直接输出；present 负责真正写屏幕
+    std::wstring format(const Step& step, const Items& a, const Stats& stats,
+                        const Playback& pb) const;
+
 private:
-    unsigned int oldOutput_{0};   // 原输出代码页
-    unsigned int oldInput_{0};    // 原输入代码页
-    bool cursorVisible_{true};    // 原光标可见性
+    // 显示宽度：汉字和全角符号算 2 列，其余算 1 列
+    static int textWidth(const std::wstring& s);
+    // 按显示宽度右补空格 / 居中
+    static std::wstring padRight(const std::wstring& s, int width);
+    static std::wstring padCenter(const std::wstring& s, int width);
+    static std::wstring spaces(int count);
+
+    unsigned int oldOutput_{0}; // 原输出代码页
+    unsigned int oldInput_{0};  // 原输入代码页
+    bool cursorVisible_{true};  // 原光标可见性
 };

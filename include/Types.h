@@ -85,6 +85,27 @@ struct Check {
 };
 
 // 基类函数接口：排序只在有意义的动作处通知；接收者可以为空（无动画、纯计时）
+// 一次待排序的样本：原件带原编号
+struct Sample {
+    Count id{0};
+    Items original;
+};
+
+// 一次运行的汇总：请求的算法、计数、校验结论、是否承诺稳定
+struct Row {
+    Algo requested{Algo::Bubble};
+    Stats stats{};
+    Check check{};
+    bool guaranteed{false};
+    std::string failure;
+};
+
+struct RunResult {
+    Items output;
+    Row row;
+    bool cancelled{false};
+};
+
 class IStepSink {
 public:
     virtual ~IStepSink();

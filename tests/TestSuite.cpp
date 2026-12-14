@@ -3,6 +3,7 @@
 #include "Algorithms.h"
 #include "Catalog.h"
 #include "Ops.h"
+#include "Runner.h"
 #include "Verifier.h"
 
 #include <iostream>
@@ -261,6 +262,26 @@ int TestSuite::runAll() {
         check(z.size() == 2 && z[0].origin == 0 && z[1].origin == 1,
               "T03-03 [2,2] 保留两条记录且保序");
         expectVerify("T03-03 校验通过", in3, z, true, true, true, true);
+    }
+
+    std::cout << "== Runner::animate ==\n";
+    {
+        Sample s;
+        s.original = seq({5, 2, 4, 1});
+        RunConfig cfg;
+        cfg.algo = Algo::Bubble;
+
+        Probe sink(false);
+        Runner runner;
+        const RunResult r = runner.animate(s, cfg, sink);
+
+        check(r.row.check.ok, "Runner: 结果校验通过");
+        check(r.output[0].key == 1 && r.output[3].key == 5, "Runner: 输出已排序");
+        check(r.row.stats.comparisons == 6 && r.row.stats.swaps == 5 &&
+                  r.row.stats.mainWrites == 10 && r.row.stats.loops == 9,
+              "Runner: 计数与手算一致");
+        check(sink.steps() == 13, "Runner: 初始帧 + 11 个动作 + 完成帧");
+        check(s.original[0].key == 5 && s.original[3].key == 1, "Runner: 原件未被修改");
     }
 
     std::cout << "== Catalog 目录 ==\n";

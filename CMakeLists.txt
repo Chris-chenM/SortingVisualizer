@@ -27,8 +27,10 @@ add_library(sorting_core STATIC
     src/Algorithms.cpp
     src/Catalog.cpp
     src/Verifier.cpp
+    src/Runner.cpp
     src/App.cpp
     src/Console.cpp
+    src/Player.cpp
 )
 target_include_directories(sorting_core PUBLIC include)
 # add_library(名字 STATIC 源文件...)：把列出的 .cpp 编成一个 .lib；
