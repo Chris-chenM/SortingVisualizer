@@ -3,8 +3,10 @@
 #include "Catalog.h"
 
 #include <windows.h>
+#include <conio.h>
 
 #include <cstdio>
+#include <iostream>
 #include <string>
 #include <vector>
 
@@ -50,7 +52,51 @@ Console::Size Console::measure() const {
                 csbi.srWindow.Bottom - csbi.srWindow.Top + 1};
 }
 
-void Console::present(const std::wstring& screen) {
+std::string Console::readLine() {
+    // 输入时临时显示光标，读完再恢复隐藏状态
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    CONSOLE_CURSOR_INFO ci{};
+    const bool hasCursor = GetConsoleCursorInfo(out, &ci) != 0;
+    if (hasCursor) {
+        ci.bVisible = TRUE;
+        SetConsoleCursorInfo(out, &ci);
+    }
+
+    std::string line;
+    const bool got = static_cast<bool>(std::getline(std::cin, line));
+
+    if (hasCursor) {
+        ci.bVisible = FALSE;
+        SetConsoleCursorInfo(out, &ci);
+    }
+    if (!got) {
+        return std::string();
+    }
+    if (!line.empty() && line.back() == '\r') {
+        line.pop_back();
+    }
+    return line;
+}
+
+std::optional<int> Console::pollKey() {
+    if (!_kbhit()) {
+        return std::nullopt;
+    }
+    const int key = _getch();
+    if (key == 0 || key == 224) { // 方向键等扩展键：把后一个码一起吃掉
+        (void)_getch();
+        return std::nullopt;
+    }
+    return key;
+}
+
+bool Console::interactive() const {
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD mode = 0;
+    return GetConsoleMode(out, &mode) != 0;
+}
+
+void Console::present(const std::wstring& screen) const {
     HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD mode = 0;
     if (GetConsoleMode(out, &mode)) {
@@ -259,10 +305,15 @@ std::wstring Console::format(const Step& step, const Items& a, const Stats& stat
     out += valLine + L"\r\n";
     out += markLine + L"\r\n";
 
-    // 图例与操作栏
+    // 图例与操作栏：完成帧只提示 Enter
     out += L"?比较  X交换  W写回  P基准  ~局部有序  !就位  .普通\r\n";
-    out += L"[Space 播放/暂停] [N 单步] [B 取消]    [- 慢  *中  快 +] " +
-           std::to_wstring(pb.speedMs) + L" ms\r\n";
+    if (step.action == Action::Done) {
+        out += L"[Enter 查看结果]";
+    } else {
+        out += L"[Space 播放/暂停] [N 单步] [B 取消]    [- 慢  *中  快 +] " +
+               std::to_wstring(pb.speedMs) + L" ms";
+    }
+    out += L"\r\n";
 
     return out;
 }

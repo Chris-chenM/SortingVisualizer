@@ -106,6 +106,12 @@ struct RunResult {
     bool cancelled{false};
 };
 
+// 程序页面：主菜单、数据、选算法、播放、结果
+enum class Page { Home, Data, Choose, Play, Result, Exit };
+
+// 用户在播放中按 B 取消时抛出，由 Runner 捕获后把结果标记为 cancelled
+struct Cancelled {};
+
 class IStepSink {
 public:
     virtual ~IStepSink();

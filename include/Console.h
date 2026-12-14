@@ -24,7 +24,14 @@ public:
     Size measure() const;
 
     // 把一整帧写到左上角；调用方负责每行等宽并用空格擦掉旧内容
-    void present(const std::wstring& screen);
+    void present(const std::wstring& screen) const;
+
+    // 菜单用：读一整行（去掉行尾 \r），读到 EOF 返回空串
+    std::string readLine();
+    // 播放用：无按键立即返回空；方向键等扩展键整体消费掉
+    std::optional<int> pollKey();
+    // 输出是不是真正的控制台（重定向/管道时为 false，播放时不等待按键）
+    bool interactive() const;
 
     // 拼出一帧完整画面，不直接输出；present 负责真正写屏幕
     std::wstring format(const Step& step, const Items& a, const Stats& stats,
