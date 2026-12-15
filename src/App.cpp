@@ -2,7 +2,9 @@
 
 #include "Catalog.h"
 
+#include <charconv>
 #include <string>
+#include <system_error>
 
 App::App() : io_(), player_(io_) {}
 
@@ -51,6 +53,9 @@ Page App::home() {
     for (;;) {
         showHome(message);
         const std::string line = trim(io_.readLine());
+        if (io_.inputEof()) {
+            return Page::Exit;
+        }
         if (line == "1") {
             return Page::Data;
         }
@@ -73,12 +78,16 @@ Page App::data() {
     std::wstring message;
     for (;;) {
         showData(message);
+        message.clear();
         const std::string line = trim(io_.readLine());
+        if (io_.inputEof()) {
+            return Page::Exit;
+        }
         if (line == "b" || line == "B") {
             return Page::Home;
         }
         if (line == "d" || line == "D") {
-            sample_.id = 1;
+            sample_.id += 1;
             sample_.original.clear();
             sample_.original.push_back(Item{5, 0});
             sample_.original.push_back(Item{2, 1});
@@ -87,8 +96,89 @@ Page App::data() {
             hasSample_ = true;
             return Page::Choose;
         }
-        message = L"目前只支持 D 示例或 B 返回";
+        if (line == "m" || line == "M") {
+            // 手输子循环：解析失败留在输入页，原样本不变
+            std::wstring error;
+            for (;;) {
+                std::wstring s = L"输入 1～32 个整数，用空格分隔；范围 -9999～9999\r\n";
+                s += L"输入 B 放弃并返回数据页\r\n\r\n";
+                if (!error.empty()) {
+                    s += L"[!] " + error + L"\r\n";
+                }
+                s += L"数据 > ";
+                io_.present(s);
+
+                const std::string text = trim(io_.readLine());
+                if (io_.inputEof()) {
+                    return Page::Exit;
+                }
+                if (text == "b" || text == "B") {
+                    message = L"已放弃手输，原样本未改变";
+                    break;
+                }
+                Items parsed;
+                std::wstring err;
+                if (parseManual(text, parsed, err)) {
+                    sample_.id += 1;
+                    sample_.original = parsed;
+                    hasSample_ = true;
+                    return Page::Choose;
+                }
+                error = err;
+            }
+            continue;
+        }
+        message = L"目前只支持 D 示例、M 手输或 B 返回";
     }
+}
+
+bool App::parseManual(const std::string& line, Items& out, std::wstring& error) const {
+    out.clear();
+    if (line.empty()) {
+        error = L"空行不能代表空数组，请输入 1～32 个整数";
+        return false;
+    }
+
+    int index = 0;
+    std::size_t pos = 0;
+    while (pos < line.size()) {
+        while (pos < line.size() && (line[pos] == ' ' || line[pos] == '\t')) {
+            ++pos;
+        }
+        if (pos >= line.size()) {
+            break;
+        }
+        const std::size_t start = pos;
+        while (pos < line.size() && line[pos] != ' ' && line[pos] != '\t') {
+            ++pos;
+        }
+        const std::string token = line.substr(start, pos - start);
+
+        long long value = 0;
+        const char* first = token.data();
+        const char* last = first + token.size();
+        const auto res = std::from_chars(first, last, value);
+        if (res.ec != std::errc() || res.ptr != last) {
+            error = L"第 " + std::to_wstring(index + 1) + L" 个字段不是十进制整数";
+            return false;
+        }
+        if (value < -9999 || value > 9999) {
+            error = L"第 " + std::to_wstring(index + 1) + L" 个整数超出 -9999～9999";
+            return false;
+        }
+        if (index >= 32) {
+            error = L"最多 32 项，当前输入超过上限";
+            return false;
+        }
+        out.push_back(Item{static_cast<std::int32_t>(value), index});
+        ++index;
+    }
+
+    if (out.empty()) {
+        error = L"空行不能代表空数组，请输入 1～32 个整数";
+        return false;
+    }
+    return true;
 }
 
 Page App::choose() {
@@ -96,6 +186,9 @@ Page App::choose() {
     for (;;) {
         showChoose(message);
         const std::string line = trim(io_.readLine());
+        if (io_.inputEof()) {
+            return Page::Exit;
+        }
         if (line == "b" || line == "B") {
             return Page::Data;
         }
@@ -103,7 +196,15 @@ Page App::choose() {
             cfg_.algo = Algo::Bubble;
             return Page::Play;
         }
-        message = L"目前只支持编号 1（A1 冒泡）或 B 返回";
+        if (line == "2") {
+            cfg_.algo = Algo::Insertion;
+            return Page::Play;
+        }
+        if (line == "3") {
+            cfg_.algo = Algo::Selection;
+            return Page::Play;
+        }
+        message = L"目前只支持编号 1～3 或 B 返回";
     }
 }
 
@@ -125,6 +226,9 @@ Page App::result() {
     for (;;) {
         showResult();
         const std::string line = trim(io_.readLine());
+        if (io_.inputEof()) {
+            return Page::Exit;
+        }
         if (line == "r" || line == "R") {
             return Page::Play;
         }
@@ -160,7 +264,7 @@ void App::showData(const std::wstring& message) const {
     std::wstring s;
     s += L"数据 / 学习\r\n";
     s += L"--------------------------------------------------------------------\r\n";
-    s += L" D  示例 [5,2,4,1]     M 手输（未实现）     G 生成（未实现）     U 复用（未实现）\r\n";
+    s += L" D  示例 [5,2,4,1]     M 手输     G 生成（未实现）     U 复用（未实现）\r\n";
     s += L" B  返回首页\r\n";
     s += L"\r\n";
     if (!message.empty()) {
@@ -175,8 +279,8 @@ void App::showChoose(const std::wstring& message) const {
     s += L"选择算法 / 学习\r\n";
     s += L"--------------------------------------------------------------------\r\n";
     s += L" 1  A1 冒泡\r\n";
-    s += L" 2  A2 插入（未实现）\r\n";
-    s += L" 3  A3 选择（未实现）\r\n";
+    s += L" 2  A2 插入\r\n";
+    s += L" 3  A3 选择\r\n";
     s += L" 4  A4 三路快速（未实现）\r\n";
     s += L" 5  A5 归并（未实现）\r\n";
     s += L" 6  A6 堆（未实现）\r\n";

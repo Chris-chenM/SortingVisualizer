@@ -10,7 +10,8 @@ Player::Player(Console& io) : io_(io) {}
 
 void Player::begin(const RunConfig& cfg, int n) {
     (void)cfg;
-    state_.paused = true;  // 进入即暂停，停在初始帧
+    // 交互终端里进入即暂停；重定向（留证据/自动化）时自动播放
+    state_.paused = io_.interactive();
     state_.speedMs = 150;  // 中速：慢 500 / 中 150 / 快 30
     state_.marks.assign(static_cast<std::size_t>(n), '.');
     stepRequested_ = false;
@@ -97,7 +98,18 @@ void Player::onStep(const Step& step, const Items& a, const Stats& stats) {
     case Action::Temp:
         break;
     case Action::Fixed:
-        markSlot(step.left, '!');
+        // 前缀范围标成已就位
+        for (int i = step.lo < 0 ? 0 : step.lo;
+             i < step.hi && static_cast<std::size_t>(i) < state_.marks.size(); ++i) {
+            state_.marks[static_cast<std::size_t>(i)] = '!';
+        }
+        break;
+    case Action::Local:
+        // 前缀范围标成局部有序
+        for (int i = step.lo < 0 ? 0 : step.lo;
+             i < step.hi && static_cast<std::size_t>(i) < state_.marks.size(); ++i) {
+            state_.marks[static_cast<std::size_t>(i)] = '~';
+        }
         break;
     default:
         break;

@@ -64,6 +64,17 @@ void Ops::put(Items& a, Items& target, Area area, int i, Item value, int line, A
     notify(a, action, line, Ref{area, i, value}, Ref{}); // 目标带新值；右操作数留空
 }
 
+void Ops::mark(const Items& a, Action kind, int lo, int hi, int line) {
+    // 临时替换区间，通知完恢复，避免影响后续操作
+    const int oldLo = lo_;
+    const int oldHi = hi_;
+    lo_ = lo;
+    hi_ = hi;
+    notify(a, kind, line, Ref{}, Ref{});
+    lo_ = oldLo;
+    hi_ = oldHi;
+}
+
 void Ops::enter(bool recursive) {
     if (!count_) {
         return;

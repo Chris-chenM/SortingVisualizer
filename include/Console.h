@@ -28,6 +28,8 @@ public:
 
     // 菜单用：读一整行（去掉行尾 \r），读到 EOF 返回空串
     std::string readLine();
+    // 上一次 readLine 是否遇到了输入结束（EOF）
+    bool inputEof() const { return eof_; }
     // 播放用：无按键立即返回空；方向键等扩展键整体消费掉
     std::optional<int> pollKey();
     // 输出是不是真正的控制台（重定向/管道时为 false，播放时不等待按键）
@@ -48,4 +50,5 @@ private:
     unsigned int oldOutput_{0}; // 原输出代码页
     unsigned int oldInput_{0};  // 原输入代码页
     bool cursorVisible_{true};  // 原光标可见性
+    bool eof_{false};           // 输入是否已到 EOF
 };

@@ -12,4 +12,6 @@ public:
 private:
     void dispatch(Algo algo, Items& a, Ops& op);
     void bubble(Items& a, Ops& op);
+    void insertion(Items& a, int lo, int hi, Ops& op);
+    void selection(Items& a, Ops& op);
 };

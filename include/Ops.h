@@ -31,6 +31,9 @@ public:
     // 同上，但动作类型由调用方指定（例如归并写回用 Temp）
     void put(Items& a, Items& target, Area area, int i, Item value, int line, Action action);
 
+    // 只标阶段变化（局部有序、已就位等），不改记录也不计数
+    void mark(const Items& a, Action kind, int lo, int hi, int line);
+
     // 函数进入 / 退出：调用数、递归深度
     void enter(bool recursive);
     void leave(bool recursive);

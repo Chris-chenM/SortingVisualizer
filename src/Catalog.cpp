@@ -11,8 +11,12 @@ const Info kTable[] = {
     // A1 冒泡：两轮循环，稳定，无辅助缓冲
     {L"A1 冒泡", L"O(n²)", L"O(1)", true, 2,
      {L"准备工作副本", L"比较 a[j] 与 a[j+1]", L"若左大则交换", L"缩短右界，无交换则结束", nullptr, nullptr}},
-    kUnknown, // A2 插入
-    kUnknown, // A3 选择
+    // A2 直接插入：稳定，暂存键不计记录槽
+    {L"A2 插入", L"O(n²)", L"O(1)", true, 2,
+     {L"暂存 key = a[i]", L"比较 key 与 a[j]", L"若 a[j] 较大则右移", L"写回 key 到 a[j+1]", nullptr, nullptr}},
+    // A3 直接选择：不稳定，远距交换可跨过同键
+    {L"A3 选择", L"O(n²)", L"O(1)", false, 2,
+     {L"本轮最小值位置 min = i", L"比较 a[j] 与 a[min]", L"若更小则更新 min", L"把 min 换到 i", nullptr, nullptr}},
     kUnknown, // A4 快排
     kUnknown, // A5 归并
     kUnknown, // A6 堆

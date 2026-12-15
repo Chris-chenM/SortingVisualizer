@@ -7,6 +7,7 @@
 #include "Verifier.h"
 
 #include <iostream>
+#include <limits>
 #include <string>
 
 const char* Probe::actionName(Action action) {
@@ -282,6 +283,78 @@ int TestSuite::runAll() {
               "Runner: 计数与手算一致");
         check(sink.steps() == 13, "Runner: 初始帧 + 11 个动作 + 完成帧");
         check(s.original[0].key == 5 && s.original[3].key == 1, "Runner: 原件未被修改");
+    }
+
+    std::cout << "== A2 插入 / A3 选择 ==\n";
+    {
+        Runner runner;
+        Probe sink(false);
+
+        Sample s;
+        s.original = seq({90, 90, 60});
+        RunConfig cfg;
+
+        cfg.algo = Algo::Insertion;
+        const RunResult r = runner.animate(s, cfg, sink);
+        check(r.row.check.ok && r.row.check.observedStable.has_value() &&
+                  *r.row.check.observedStable,
+              "A2 [90,90,60] 稳定且校验通过");
+        check(r.output[0].origin == 2 && r.output[1].origin == 0 && r.output[2].origin == 1,
+              "A2 [90,90,60] 同分保持输入顺序");
+
+        cfg.algo = Algo::Selection;
+        const RunResult r2 = runner.animate(s, cfg, sink);
+        check(r2.row.check.ok && r2.row.check.observedStable.has_value() &&
+                  !*r2.row.check.observedStable,
+              "A3 [90,90,60] 同分失序但排序仍正确");
+        check(r2.output[0].key == 60 && r2.output[0].origin == 2,
+              "A3 [90,90,60] 输出 [60,90,90]");
+
+        // 极值混排：三种算法都必须得到正确顺序
+        const std::int32_t low = std::numeric_limits<std::int32_t>::min();
+        const std::int32_t high = std::numeric_limits<std::int32_t>::max();
+        for (Algo a : {Algo::Bubble, Algo::Insertion, Algo::Selection}) {
+            Sample se;
+            se.original = Items{{0, 0}, {high, 1}, {low, 2}, {0, 3}};
+            RunConfig ce;
+            ce.algo = a;
+            const RunResult re = runner.animate(se, ce, sink);
+            check(re.row.check.ok && re.output[0].key == low && re.output[3].key == high,
+                  "极值混排：算法结果正确");
+        }
+
+        // 与手算核对计数
+        Algorithms alg;
+        RunConfig cb;
+
+        cb.algo = Algo::Insertion;
+        Items x = seq({5, 2, 4, 1});
+        Ops op;
+        op.reset(true, nullptr, Algo::Insertion);
+        alg.run(x, cb, op);
+        check(op.totals().comparisons == 6 && op.totals().swaps == 0 &&
+                  op.totals().mainWrites == 8 && op.totals().loops == 9 &&
+                  op.totals().calls == 1,
+              "A2 [5,2,4,1] 计数 6/0/8/9");
+
+        cb.algo = Algo::Selection;
+        Items y = seq({5, 2, 4, 1});
+        Ops op2;
+        op2.reset(true, nullptr, Algo::Selection);
+        alg.run(y, cb, op2);
+        check(op2.totals().comparisons == 6 && op2.totals().swaps == 1 &&
+                  op2.totals().mainWrites == 2 && op2.totals().loops == 9,
+              "A3 [5,2,4,1] 计数 6/1/2/9");
+
+        // T13：连续运行从零开始
+        cb.algo = Algo::Bubble;
+        Items z = seq({1, 2});
+        Ops op3;
+        op3.reset(true, nullptr, Algo::Bubble);
+        alg.run(z, cb, op3);
+        check(op3.totals().comparisons == 1 && op3.totals().swaps == 0 &&
+                  op3.totals().mainWrites == 0 && op3.totals().loops == 2,
+              "T13 连续运行从零开始");
     }
 
     std::cout << "== Catalog 目录 ==\n";

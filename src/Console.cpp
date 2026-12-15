@@ -64,6 +64,7 @@ std::string Console::readLine() {
 
     std::string line;
     const bool got = static_cast<bool>(std::getline(std::cin, line));
+    eof_ = !got;
 
     if (hasCursor) {
         ci.bVisible = FALSE;
@@ -146,11 +147,10 @@ std::wstring Console::format(const Step& step, const Items& a, const Stats& stat
     const int n = static_cast<int>(a.size());
 
     const int leftWidth = 40;   // 左栏（信息 + 伪代码）宽度
-    const int slotWidth = 5;    // 每根柱子占的列数
-    const int labelWidth = 4;   // 左侧刻度标签宽度
+    const int cols = size.cols > 0 ? size.cols : 80;
 
-    // 固定行：顶部 5 行 + 零轴 1 行 + 下标/数值/标记 3 行 + 图例/操作 2 行
-    int barRows = rows - 11;
+    // 固定行：顶部 5 行 + 柱图表头 1 行 + 图例/操作 2 行
+    int barRows = rows - 8;
     if (barRows < 3) {
         barRows = 3;
     }
@@ -167,17 +167,27 @@ std::wstring Console::format(const Step& step, const Items& a, const Stats& stat
         }
     }
 
-    std::vector<int> height(static_cast<std::size_t>(n), 0);
-    for (int i = 0; i < n; ++i) {
-        long long v = a[static_cast<std::size_t>(i)].key;
-        if (v < 0) {
-            v = -v;
+    // 横向柱长：预留 "下标 数值 标记 柱状图" 四列
+    int maxBar = cols - 20;
+    if (maxBar < 5) {
+        maxBar = 5;
+    }
+
+    // 行数不够时，显示以当前操作数为中心的窗口
+    int first = 0;
+    if (n > barRows) {
+        int active = 0;
+        if (step.left.index >= 0) {
+            active = step.left.index;
+        } else if (step.right.index >= 0) {
+            active = step.right.index;
         }
-        if (v == 0) {
-            height[static_cast<std::size_t>(i)] = 0;
-        } else {
-            const long long h = (barRows * v + maxAbs / 2) / maxAbs;
-            height[static_cast<std::size_t>(i)] = static_cast<int>(h < 1 ? 1 : h);
+        first = active - barRows / 2;
+        if (first < 0) {
+            first = 0;
+        }
+        if (first > n - barRows) {
+            first = n - barRows;
         }
     }
 
@@ -263,47 +273,37 @@ std::wstring Console::format(const Step& step, const Items& a, const Stats& stat
     out += padRight(auxLine, leftWidth) + L"| " + code[2] + L"\r\n";
     out += padRight(L"", leftWidth) + L"| " + code[3] + L"\r\n";
 
-    // 柱区：从上到下逐行画；每根柱子够高就画 '#'
-    int lastLabel = -1;
-    for (int r = barRows; r >= 1; --r) {
-        int label = static_cast<int>((maxAbs * r + barRows / 2) / barRows);
-        if (label < 1) {
-            label = 1; // 最底层刻度至少为 1，0 留给零轴那一行
-        }
-        std::wstring line;
-        if (label != lastLabel) {
-            line += padRight(std::to_wstring(label), labelWidth);
-            lastLabel = label;
-        } else {
-            line += spaces(labelWidth);
-        }
-        line += L"  ";
+    // 横向柱区：每个下标一行，柱子从左往右伸
+    std::wstring header = padRight(L"下标", 4) + L" " + padRight(L"数值", 6) + L" " +
+                          padRight(L"标记", 4) + L" " + L"柱状图";
+    if (n > barRows) {
+        header += L"   [" + std::to_wstring(first + 1) + L"-" +
+                  std::to_wstring(first + barRows) + L" / " + std::to_wstring(n) + L"]";
+    }
+    out += header + L"\r\n";
 
-        for (int i = 0; i < n; ++i) {
-            std::wstring cell = (height[static_cast<std::size_t>(i)] >= r) ? L"#" : L" ";
-            line += padCenter(cell, slotWidth);
+    for (int row = first; row < n && row < first + barRows; ++row) {
+        const Item& it = a[static_cast<std::size_t>(row)];
+        long long absV = it.key;
+        if (absV < 0) {
+            absV = -absV;
         }
+        int len = 0;
+        if (absV != 0) {
+            len = static_cast<int>((maxBar * absV + maxAbs / 2) / maxAbs);
+            if (len < 1) {
+                len = 1;
+            }
+        }
+        const wchar_t mark =
+            (static_cast<std::size_t>(row) < pb.marks.size()) ? static_cast<wchar_t>(pb.marks[row]) : L'.';
+
+        std::wstring line = padRight(std::to_wstring(row), 4) + L" " +
+                            padRight(std::to_wstring(it.key), 6) + L" " +
+                            padRight(std::wstring(1, mark), 4) + L" " +
+                            std::wstring(static_cast<std::size_t>(len), L'#');
         out += line + L"\r\n";
     }
-
-    // 零轴
-    out += padRight(L"0", labelWidth) + L"  " + std::wstring(static_cast<std::size_t>(n * slotWidth), L'-') +
-           L"\r\n";
-
-    // 下标 / 数值 / 标记 三行
-    std::wstring idxLine = padRight(L"下标", labelWidth) + L"  ";
-    std::wstring valLine = padRight(L"数值", labelWidth) + L"  ";
-    std::wstring markLine = padRight(L"标记", labelWidth) + L"  ";
-    for (int i = 0; i < n; ++i) {
-        idxLine += padCenter(std::to_wstring(i), slotWidth);
-        valLine += padCenter(std::to_wstring(a[static_cast<std::size_t>(i)].key), slotWidth);
-        const wchar_t mark =
-            (static_cast<std::size_t>(i) < pb.marks.size()) ? static_cast<wchar_t>(pb.marks[i]) : L'.';
-        markLine += padCenter(std::wstring(1, mark), slotWidth);
-    }
-    out += idxLine + L"\r\n";
-    out += valLine + L"\r\n";
-    out += markLine + L"\r\n";
 
     // 图例与操作栏：完成帧只提示 Enter
     out += L"?比较  X交换  W写回  P基准  ~局部有序  !就位  .普通\r\n";

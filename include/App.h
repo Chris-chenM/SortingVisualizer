@@ -24,6 +24,8 @@ private:
     void showResult() const;
 
     static std::string trim(const std::string& s);
+    // 解析手输的一行整数；成功填 out，失败填 error
+    bool parseManual(const std::string& line, Items& out, std::wstring& error) const;
 
     Console io_;
     Player player_;
