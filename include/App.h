@@ -1,37 +1,32 @@
 #pragma once
-
 #include "Console.h"
-#include "Player.h"
 #include "Runner.h"
-#include "Types.h"
+#include "Benchmark.h"
+#include "DataFactory.h"
 
-// 程序主循环：维护会话状态，负责页面之间的切换
+class Menu {
+public:
+    Menu(Console& console, const std::wstring& title, int width = 72);
+    void label(const std::wstring& text);
+    void next(int lines = 1);
+    void button(int id, const std::wstring& title, bool selected = false, int width = 0);
+    int wait();
+private:
+    struct Hit { int id, x, y, width; };
+    Console& io;
+    Console::Size size;
+    int margin, x, y = 0;
+    std::wstring screen;
+    std::vector<Hit> hits;
+};
+
 class App {
 public:
-    App();
     int run();
-
 private:
-    Page home();
-    Page data();
-    Page choose();
-    Page play();
-    Page result();
-
-    void showHome(const std::wstring& message) const;
-    void showData(const std::wstring& message) const;
-    void showChoose(const std::wstring& message) const;
-    void showResult() const;
-
-    static std::string trim(const std::string& s);
-    // 解析手输的一行整数；成功填 out，失败填 error
-    bool parseManual(const std::string& line, Items& out, std::wstring& error) const;
-
-    Console io_;
-    Player player_;
-    Runner runner_;
-    Sample sample_;
-    RunConfig cfg_;
-    RunResult last_;
-    bool hasSample_{false};
+    Console io;
+    void choose(bool comparison, const GenerateOptions& options);
+    void generate();
+    void play(Algo algo);
+    void ranking(const std::vector<Measurement>& results);
 };

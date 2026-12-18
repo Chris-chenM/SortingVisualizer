@@ -21,7 +21,15 @@ endif()
 # WIN32_LEAN_AND_MEAN：减小 windows.h 的体积。
 # 顺序很重要：这几行要写在 add_library 之前，否则不生效。
 
+# 把实际源文件嵌入播放器，保持源文件行号，发布时无需携带源码。
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/Algorithms.cpp)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/Algorithms.cpp" ALGORITHM_SOURCE)
+configure_file(src/AlgorithmSource.h.in generated/AlgorithmSource.h @ONLY)
+
 add_library(sorting_core STATIC
+    src/DataFactory.cpp
+    src/Benchmark.cpp
+    src/Experiment.cpp
     src/Types.cpp
     src/Ops.cpp
     src/Algorithms.cpp
@@ -32,7 +40,7 @@ add_library(sorting_core STATIC
     src/Console.cpp
     src/Player.cpp
 )
-target_include_directories(sorting_core PUBLIC include)
+target_include_directories(sorting_core PUBLIC include PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 # add_library(名字 STATIC 源文件...)：把列出的 .cpp 编成一个 .lib；
 # 现在只有 src/App.cpp，以后每加一个实现文件就往这里补一行（src/Types.cpp、src/Verifier.cpp……）；
 # PUBLIC include：凡是链接 sorting_core 的目标，自动获得 include/ 这个头文件搜索路径，不用各写一遍；

@@ -2,58 +2,44 @@
 
 #include "Console.h"
 
-#include <algorithm>
 #include <chrono>
+#include <algorithm>
 #include <thread>
 
 Player::Player(Console& io) : io_(io) {}
 
-void Player::begin(const RunConfig& cfg, int n) {
-    (void)cfg;
-    // 交互终端里进入即暂停；重定向（留证据/自动化）时自动播放
+void Player::begin(const Items& original) {
+    state_ = Playback{};
+    // 写回过程中某些值会暂时消失，整次播放共用初始样本的刻度。
+    auto& levels = state_.levels;
+    for (const auto& item : original) {
+        auto pos = levels.begin();
+        while (pos != levels.end() && *pos < item.key) ++pos;
+        if (pos == levels.end() || *pos != item.key) levels.insert(pos, item.key);
+    }
     state_.paused = io_.interactive();
-    state_.speedMs = 150;  // 中速：慢 500 / 中 150 / 快 30
-    state_.marks.assign(static_cast<std::size_t>(n), '.');
-    stepRequested_ = false;
 }
 
-void Player::markSlot(const Ref& r, char mark) {
-    if (r.area != Area::Main) {
-        return;
-    }
-    if (r.index < 0 || static_cast<std::size_t>(r.index) >= state_.marks.size()) {
-        return;
-    }
-    state_.marks[static_cast<std::size_t>(r.index)] = mark;
-}
-
-void Player::changeSpeed(bool faster) {
-    if (faster) {
-        state_.speedMs = (state_.speedMs == 500) ? 150 : (state_.speedMs == 150 ? 30 : 30);
-    } else {
-        state_.speedMs = (state_.speedMs == 30) ? 150 : (state_.speedMs == 150 ? 500 : 500);
-    }
-    // 调速后用当前帧起点重新计算截止时间
-    deadline_ = frameStart_ + std::chrono::milliseconds(state_.speedMs);
+void Player::setSpeed(int tenths) {
+    state_.speedTenths = std::clamp(tenths, 5, 20);
+    deadline_ = frameStart_ + std::chrono::milliseconds(state_.delayMs());
 }
 
 void Player::handle(int key) {
-    handleKey(key);
-}
-
-void Player::handleKey(int key) {
+    if (key >= Console::sliderEvent) {
+        setSpeed(key - Console::sliderEvent);
+        return;
+    }
     switch (key) {
+    case 'p':
+    case 'P':
+        state_.paused = true;
+        break;
     case ' ':
         state_.paused = !state_.paused;
         if (!state_.paused) {
-            // 恢复播放：从当前时刻重新等一档
-            deadline_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(state_.speedMs);
-        }
-        break;
-    case 'n':
-    case 'N':
-        if (state_.paused) {
-            stepRequested_ = true;
+            frameStart_ = std::chrono::steady_clock::now();
+            deadline_ = frameStart_ + std::chrono::milliseconds(state_.delayMs());
         }
         break;
     case 'b':
@@ -61,99 +47,40 @@ void Player::handleKey(int key) {
         throw Cancelled{};
     case '+':
     case '=':
-        changeSpeed(true);
+        setSpeed(state_.speedTenths + 1);
         break;
     case '-':
     case '_':
-        changeSpeed(false);
-        break;
-    default:
+        setSpeed(state_.speedTenths - 1);
         break;
     }
 }
 
 void Player::onStep(const Step& step, const Items& a, const Stats& stats) {
-    if (state_.marks.size() != a.size()) {
-        state_.marks.assign(a.size(), '.');
-    }
-
-    // 每帧先清掉上一帧的高亮
-    std::fill(state_.marks.begin(), state_.marks.end(), '.');
-
-    switch (step.action) {
-    case Action::Done:
-        std::fill(state_.marks.begin(), state_.marks.end(), '!');
-        break;
-    case Action::Compare:
-        markSlot(step.left, '?');
-        markSlot(step.right, '?');
-        break;
-    case Action::Swap:
-        markSlot(step.left, 'X');
-        markSlot(step.right, 'X');
-        break;
-    case Action::Write:
-        markSlot(step.left, 'W');
-        break;
-    case Action::Temp:
-        break;
-    case Action::Fixed:
-        // 前缀范围标成已就位
-        for (int i = step.lo < 0 ? 0 : step.lo;
-             i < step.hi && static_cast<std::size_t>(i) < state_.marks.size(); ++i) {
-            state_.marks[static_cast<std::size_t>(i)] = '!';
-        }
-        break;
-    case Action::Local:
-        // 前缀范围标成局部有序
-        for (int i = step.lo < 0 ? 0 : step.lo;
-             i < step.hi && static_cast<std::size_t>(i) < state_.marks.size(); ++i) {
-            state_.marks[static_cast<std::size_t>(i)] = '~';
-        }
-        break;
-    default:
-        break;
-    }
-
     frameStart_ = std::chrono::steady_clock::now();
-    deadline_ = frameStart_ + std::chrono::milliseconds(state_.speedMs);
+    deadline_ = frameStart_ + std::chrono::milliseconds(state_.delayMs());
+    const bool done = step.action == Action::Done;
+    auto size = io_.measure();
     io_.present(io_.format(step, a, stats, state_));
+    if (!io_.interactive()) return;
 
-    // 输出不是控制台（重定向、留证据）时不等待按键
-    if (!io_.interactive()) {
-        return;
-    }
-
-    if (step.action == Action::Done) {
-        // 末帧停住，等 Enter 才返回；B 仍可取消
-        for (;;) {
-            while (const auto key = io_.pollKey()) {
-                if (*key == '\r' || *key == '\n') {
-                    return;
-                }
-                if (*key == 'b' || *key == 'B') {
-                    throw Cancelled{};
-                }
+    while (done || state_.paused || std::chrono::steady_clock::now() < deadline_) {
+        const bool paused = state_.paused;
+        const int speed = state_.speedTenths;
+        if (const auto key = io_.pollKey(done)) {
+            if (done) {
+                if (*key == 'b') return;
+            } else {
+                handle(*key);
             }
+        } else {
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
-    }
-
-    // 一般帧：暂停时等 N / Space / B；播放时等到截止时间
-    for (;;) {
-        while (const auto key = io_.pollKey()) {
-            handleKey(*key);
+        const auto next = io_.measure();
+        if (paused != state_.paused || speed != state_.speedTenths ||
+            size.cols != next.cols || size.rows != next.rows) {
+            size = next;
+            io_.present(io_.format(step, a, stats, state_));
         }
-
-        if (state_.paused) {
-            if (stepRequested_) {
-                stepRequested_ = false;
-                return;
-            }
-        } else if (std::chrono::steady_clock::now() >= deadline_) {
-            return;
-        }
-
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
 }

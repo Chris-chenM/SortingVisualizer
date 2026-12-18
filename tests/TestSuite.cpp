@@ -1,11 +1,17 @@
 #include "TestSuite.h"
 
 #include "Algorithms.h"
+#include "DataFactory.h"
+#include "Benchmark.h"
+#include "Console.h"
+#include "Player.h"
+#include <unordered_set>
 #include "Catalog.h"
 #include "Ops.h"
 #include "Runner.h"
 #include "Verifier.h"
 
+#include <algorithm>
 #include <iostream>
 #include <limits>
 #include <string>
@@ -91,6 +97,59 @@ bool TestSuite::expectVerify(const char* name, const Items& in, const Items& out
 }
 
 int TestSuite::runAll() {
+    {
+        Console console;
+        Player player(console);
+        player.begin(seq({3, -2, 0, 3}));
+        player.handle('P');
+        player.handle('p');
+        const Console::Size screen{80, 25};
+        player.handle(Console::buttonKey(30, 24, screen));
+        player.handle('-');
+        check(player.state().paused && player.state().delayMs() == 300, "暂停后减速保持暂停，最低 0.5x");
+        Step step;
+        step.action = Action::Compare;
+        for (const auto& line : Catalog::source(Algo::Bubble)) {
+            if (line.text.find(L"op.cmp(") != std::wstring::npos) step.line = line.number;
+        }
+        step.left = Ref{Area::Main, 0, Item{-2, 0}};
+        const auto frame = Console::formatFrame(step, seq({-2, 0, 3}), Stats{}, player.state(), screen, false);
+        const auto tinted = Console::formatFrame(step, seq({-2, 0, 3}), Stats{}, player.state(), screen, true);
+        check(step.line > 0 && frame.find(L"op.cmp(") != std::wstring::npos &&
+              tinted.find(L"\x1b[48;2;10;66;83m") != std::wstring::npos &&
+              tinted.find(L"\x1b[38;2;218;152;255m") != std::wstring::npos,
+              "源码面板跟随真实比较行并显示背景和关键字颜色");
+        check(tinted.find(L"\x1b[48;2;0;177;211m") != std::wstring::npos &&
+              tinted.find(L"\x1b[48;2;250;162;57m") != std::wstring::npos, "普通柱蓝青色，操作柱橙色");
+        check(frame.find(L"Algorithms.cpp") != std::wstring::npos && frame.find(L"伪代码") == std::wstring::npos && frame.find(L"[ 开始 ]") > frame.rfind(L"█") &&
+              std::count(frame.begin(), frame.end(), L'\n') == 25, "右上角源码，操作栏位于末行");
+        check(frame.find(L"[ 开始 ]") != std::wstring::npos &&
+              frame.find(L"0.5x") != std::wstring::npos &&
+              frame.find(L"██│") == std::wstring::npos && frame.find(L"│██") != std::wstring::npos &&
+              frame.find(L"标记") == std::wstring::npos && frame.find(L"辅助峰值") == std::wstring::npos,
+              "精简播放页：各柱共用左侧基线，隐藏额外信息");
+        check(frame.find(L"下标") == std::wstring::npos && frame.find(L"柱状图") == std::wstring::npos &&
+              frame.find(L"   -2 ") != std::wstring::npos && GenerateOptions{}.size == 15,
+              "左侧仅保留数值，默认生成 15 项");
+        const auto bars = Console::formatFrame(step, seq({-2, 0, 3, 3}), Stats{}, player.state(), screen, false);
+        const auto partial = Console::formatFrame(step, seq({-2, -2, 3, 3}), Stats{}, player.state(), screen, false);
+        const auto longest = L"│" + std::wstring(69, L'█') + L"\r\n";
+        check(bars.find(L"│" + std::wstring(23, L'█') + L"\r\n") != std::wstring::npos &&
+              bars.find(L"│" + std::wstring(46, L'█') + L"\r\n") != std::wstring::npos &&
+              bars.find(longest + L"    3 " + longest) != std::wstring::npos &&
+              partial.find(longest) != std::wstring::npos, "等差柱长、同值同长、写回时刻度固定");
+        player.handle(Console::buttonKey(15, 24, screen));
+        player.handle(Console::buttonKey(40, 24, screen));
+        check(!player.state().paused && player.state().delayMs() == 150, "点击开始与 1.0x");
+        player.handle(Console::buttonKey(60, 24, screen));
+        check(player.state().delayMs() == 75 && !Console::buttonKey(61, 24, screen) &&
+              !Console::buttonKey(40, 5, screen), "滑杆右端 2.0x，忽略区域外点击");
+        const auto playing = console.format(step, seq({-2, 0, 3, 3}), Stats{}, player.state());
+        check(playing.find(L"[ 暂停 ]") != std::wstring::npos &&
+              playing.find(L"2.0x") != std::wstring::npos, "播放中显示中途暂停和倍速");
+        player.handle(Console::buttonKey(15, 24, screen));
+        check(player.state().paused, "同一个按钮再次点击暂停");
+    }
     std::cout << "== 基础冒烟 ==\n";
     check(1 + 1 == 2, "smoke: 1+1");
 
@@ -310,10 +369,10 @@ int TestSuite::runAll() {
         check(r2.output[0].key == 60 && r2.output[0].origin == 2,
               "A3 [90,90,60] 输出 [60,90,90]");
 
-        // 极值混排：三种算法都必须得到正确顺序
+        // 极值混排：各算法都必须得到正确顺序
         const std::int32_t low = std::numeric_limits<std::int32_t>::min();
         const std::int32_t high = std::numeric_limits<std::int32_t>::max();
-        for (Algo a : {Algo::Bubble, Algo::Insertion, Algo::Selection}) {
+        for (Algo a : {Algo::Bubble, Algo::Insertion, Algo::Selection, Algo::Merge}) {
             Sample se;
             se.original = Items{{0, 0}, {high, 1}, {low, 2}, {0, 3}};
             RunConfig ce;
@@ -357,18 +416,188 @@ int TestSuite::runAll() {
               "T13 连续运行从零开始");
     }
 
+    std::cout << "== A5 归并 ==\n";
+    {
+        struct MergeProbe : IStepSink {
+            bool cancel{};
+            bool firstWrite{};
+            void onStep(const Step& s, const Items& a, const Stats& stats) override {
+                if (s.action == Action::Write && stats.mainWrites == 1) {
+                    firstWrite = s.left.index == 0 && a.size() == 2 &&
+                                 a[0].key == 2 && a[1].key == 2 && stats.tempWrites == 2;
+                    if (cancel) {
+                        throw Cancelled{};
+                    }
+                }
+            }
+        } probe;
+        const RunConfig cfg{Algo::Merge};
+        const Sample sample{1, seq({5, 2})};
+        Runner runner;
+        const auto result = runner.animate(sample, cfg, probe);
+        const Stats& stats = result.row.stats;
+        check(probe.firstWrite && result.row.check.ok && result.output[0].key == 2 &&
+              result.output[1].key == 5, "T12 首次写回 [2,2]，最终 [2,5]");
+        check(stats.comparisons == 1 && stats.swaps == 0 && stats.mainWrites == 2 &&
+              stats.tempWrites == 2 && stats.maxDepth == 2 && stats.calls == 4 &&
+              stats.loops == 4, "T12 比较1 交换0 主写2 临写2 深度2 调用4 循环4");
+        check(stats.peakBytes == 2 * sizeof(Item) && !stats.liveBytes && !stats.activeDepth,
+              "T27 两项缓冲峰值及释放");
+
+        Algorithms algorithms;
+        Ops op;
+        Items work = sample.original;
+        op.reset(true, nullptr, cfg.algo);
+        algorithms.run(work, cfg, op);
+        op.swapAt(work, 0, 0, 2);
+        check(op.totals().swaps == 0 && op.totals().mainWrites == 2 &&
+              op.totals().tempWrites == 2, "T27 关闭动画后计数一致，自交换不计");
+
+        probe.cancel = true;
+        const Sample odd{2, seq({3, 1, 3, 2, 1})};
+        work = odd.original;
+        op.reset(true, &probe, cfg.algo);
+        bool cancelled = false;
+        try {
+            algorithms.run(work, cfg, op);
+        } catch (const Cancelled&) {
+            cancelled = true;
+        }
+        check(cancelled && !op.totals().activeDepth && !op.totals().liveBytes,
+              "T27 递归中途取消释放缓冲并退出递归");
+        check(runner.animate(odd, cfg, probe).cancelled, "T27 Runner 接收取消");
+        probe.cancel = false;
+        const auto replay = runner.animate(odd, cfg, probe);
+        check(replay.row.guaranteed && replay.row.check.ok &&
+              replay.row.check.observedStable.value_or(false) &&
+              replay.row.stats.mainWrites == 12 && replay.row.stats.tempWrites == 12 &&
+              replay.row.stats.maxDepth == 4 && !replay.row.stats.activeDepth &&
+              !replay.row.stats.liveBytes, "T27 重播奇数长度样本，跨段同键保序且统计独立");
+    }
+
+    {
+        GenerateOptions g;
+        g.size = 20;
+        g.low = 0;
+        g.high = 99;
+        for (int mode = 1; mode <= 6; ++mode) {
+            g.distribution = mode;
+            const Items a = DataFactory::make(g, false, 1).original;
+            const Items b = DataFactory::make(g, false, 2).original;
+            bool valid = a.size() == 20 && b.size() == 20;
+            std::unordered_set<int> keys;
+            for (int i = 0; i < 20 && valid; ++i) {
+                keys.insert(a[i].key);
+                valid = a[i].origin == i && a[i].key == b[i].key && a[i].key >= 0 && a[i].key <= 99;
+                if (i && mode == 2) valid &= a[i - 1].key <= a[i].key;
+                if (i && mode == 3) valid &= a[i - 1].key >= a[i].key;
+                if (mode == 6) valid &= a[i].key == 0;
+            }
+            check(valid && (mode != 5 || keys.size() == 2), "T09 六分布生成、种子复现及原编号");
+        }
+        g.seed = 4294967296LL;
+        check(!DataFactory::validate(g, false).empty(), "T05 拒绝越界种子");
+        g.seed = 42;
+        for (int n : {0, 1, 32, 33, 10000, 10001, 100000, 100001}) {
+            g.size = n;
+            check(DataFactory::validate(g, false).empty() == (n == 1 || n == 32) &&
+                  DataFactory::validate(g, true).empty() == (n == 10001 || n == 100000),
+                  "T07 学习与对比的数量边界");
+        }
+        g.size = 10001;
+        const auto sample = DataFactory::make(g, true, 3);
+        int runs = 0;
+        const auto batch = Benchmark::run(sample, {Algo::Bubble, Algo::Merge},
+                                          [&runs](int, Algo) { ++runs; });
+        check(runs == 14 && batch[0].median && batch[1].median &&
+              batch[0].row.stats.comparisons == 10000 && batch[1].row.check.ok &&
+              batch[1].row.stats.peakBytes == 10001 * sizeof(Item), "T08 大样本七轮独立运行");
+        check(Benchmark::median5({99, 2, 8, 7, 1}) == 7, "T26 五轮取第三小");
+        std::vector<Measurement> rows(5, batch[0]);
+        rows[0].median = 20;
+        rows[1].median = rows[2].median = 10;
+        rows[3].error = L"计时第 4 轮失败";
+        rows[4].median.reset();
+        auto ranks = Benchmark::rank(rows, '1');
+        check(ranks[0].place == 1 && ranks[1].place == 1 && ranks[2].place == 3 &&
+              !ranks[3].place && !ranks[4].place, "T14 同值并列，失败和缺测不排名");
+        for (char metric : std::string("12345678W")) {
+            const auto table = Benchmark::rank(batch, metric);
+            check(table.front().place == 1 && runs == 14 &&
+                  table.back().place != 0, "T26 切榜不重跑，非递归深度按零排名");
+        }
+    }
+
+    {
+        Sample demo;
+        demo.original = seq({59,14,74,81,88,89,90,38,88,63,75,76,65,27,46});
+        Probe probe(false);
+        auto stats = Runner{}.animate(demo,{Algo::Insertion},probe).row.stats;
+        check(stats.comparisons == 69 && stats.swaps == 0 && stats.moves() == 65,
+              "直接插入演示：69 次比较、0 次交换、65 次移动");
+    }
+    for (int id=1; id<=11; ++id) {
+        const auto algo = static_cast<Algo>(id);
+        bool valid = true;
+        for (int size : {0,1,2,8,15,63,64,65,127,257,1001}) {
+            for (int dist=1; dist<=6; ++dist) {
+                Sample sample;
+                if (size<=32 && size>0)
+                    sample=DataFactory::make({size,dist,-20,20,42},false,1);
+                else if (size) {
+                    sample=DataFactory::make({10001,dist,-500,500,42},true,1);
+                    sample.original.resize(size);
+                }
+                Probe probe(false);
+                auto result=Runner{}.animate(sample,{algo},probe);
+                const auto& stats=result.row.stats;
+                valid &= result.row.check.ok && !stats.activeDepth && !stats.liveBytes &&
+                    (size<2 || (stats.calls && stats.comparisons && stats.loops && probe.steps()>2));
+            }
+        }
+        std::cout << "algorithm " << id << " ";
+        check(valid,"六种分布、空数组、短数组与归并边界，排序结果及计数校验");
+    }
+    for (int dist=1; dist<=6; ++dist) {
+        auto sample=DataFactory::make({100000,dist,-9999,9999,173},true,1);
+        for (Algo algo : {Algo::Tim,Algo::Intro,Algo::Hybrid,Algo::Quick,Algo::Heap,Algo::Shell}) {
+            Ops op;
+            op.reset(true,nullptr,algo);
+            auto data=sample.original;
+            Algorithms{}.run(data,{algo},op);
+            check(Verifier{}.verify(sample.original,data,Catalog::guaranteed(algo)).ok,
+                  "十万项排序与稳定性校验");
+        }
+    }
     std::cout << "== Catalog 目录 ==\n";
     {
         bool allNamed = true;
-        for (int i = 1; i <= 9; ++i) {
+        for (int i = 1; i <= 11; ++i) {
             const Info& in = Catalog::info(static_cast<Algo>(i));
             if (in.title == nullptr || in.title[0] == 0) {
                 allNamed = false;
             }
         }
-        check(allNamed, "Catalog: 九个编号都有名称");
-        check(Catalog::codeLine(Algo::Bubble, 0)[0] != 0, "Catalog: A1 有伪代码文本");
-        check(Catalog::codeLine(Algo::Bubble, 99)[0] == 0, "Catalog: 越界行号返回空串");
+        check(allNamed, "Catalog: 十一个编号都有名称");
+        for (Algo algo : {Algo::Bubble, Algo::Insertion, Algo::Selection, Algo::Merge}) {
+            const auto& source = Catalog::source(algo);
+            check(!source.empty() && source.front().text.find(L"void Algorithms::") == 0,
+                  "Catalog: 载入真实算法源码");
+            Step done;
+            done.active = algo;
+            done.action = Action::Done;
+            const Items items = seq({1,2,3,4,5,6,7,8,9,10,11,12,13,14,15});
+            Playback preview;
+            for (const auto& item : items) preview.levels.push_back(item.key);
+            const auto frame = Console::formatFrame(done, items, Stats{}, preview, {158,44}, false);
+            bool complete = true;
+            for (const auto& line : source) {
+                complete &= frame.find(std::to_wstring(line.number) + L"  " + line.text) != std::wstring::npos;
+            }
+            check(complete && std::count(frame.begin(), frame.end(), L'│') == 15 &&
+                  std::count(frame.begin(), frame.end(), L'\n') == 44,
+                  "大窗口完整展示函数和 15 根柱子，底部控件不溢出");
+        }
         check(Catalog::guaranteed(Algo::Bubble), "Catalog: 冒泡承诺稳定");
     }
 

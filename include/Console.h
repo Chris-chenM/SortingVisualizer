@@ -26,12 +26,23 @@ public:
     // 把一整帧写到左上角；调用方负责每行等宽并用空格擦掉旧内容
     void present(const std::wstring& screen) const;
 
-    // 菜单用：读一整行（去掉行尾 \r），读到 EOF 返回空串
-    std::string readLine();
-    // 上一次 readLine 是否遇到了输入结束（EOF）
-    bool inputEof() const { return eof_; }
-    // 播放用：无按键立即返回空；方向键等扩展键整体消费掉
-    std::optional<int> pollKey();
+    struct Point { int x, y; };
+    Point click() const;
+    bool color() const { return color_; }
+    static int textWidth(const std::wstring& s);
+    class PlaybackInput {
+    public:
+        PlaybackInput();
+        ~PlaybackInput();
+        PlaybackInput(const PlaybackInput&) = delete;
+        PlaybackInput& operator=(const PlaybackInput&) = delete;
+    private:
+        unsigned long original_{};
+        bool changed_{};
+    };
+    static constexpr int sliderEvent = 0x10000; // 与键盘字符区分
+    static int buttonKey(int x, int y, Size size, bool done = false);
+    std::optional<int> pollKey(bool done = false);
     // 输出是不是真正的控制台（重定向/管道时为 false，播放时不等待按键）
     bool interactive() const;
 
@@ -39,9 +50,15 @@ public:
     std::wstring format(const Step& step, const Items& a, const Stats& stats,
                         const Playback& pb) const;
 
+    static std::wstring formatFrame(const Step& step, const Items& a, const Stats& stats,
+                                    const Playback& pb, Size size, bool color);
+
 private:
-    // 显示宽度：汉字和全角符号算 2 列，其余算 1 列
-    static int textWidth(const std::wstring& s);
+    bool draggingSpeed_{};
+    static std::wstring highlight(const std::wstring& text);
+    static int trackWidth(int cols);
+    unsigned long outputMode_{};
+    bool color_{};
     // 按显示宽度右补空格 / 居中
     static std::wstring padRight(const std::wstring& s, int width);
     static std::wstring padCenter(const std::wstring& s, int width);
@@ -50,5 +67,4 @@ private:
     unsigned int oldOutput_{0}; // 原输出代码页
     unsigned int oldInput_{0};  // 原输入代码页
     bool cursorVisible_{true};  // 原光标可见性
-    bool eof_{false};           // 输入是否已到 EOF
 };

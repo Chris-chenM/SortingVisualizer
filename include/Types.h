@@ -25,9 +25,11 @@ enum class Algo {
     Quick,
     Merge,
     Heap,
-    Radix,
+    Binary,
     Hybrid,
-    Auto
+    Shell,
+    Intro,
+    Tim
 };
 
 // 一次运行用的配置：选哪个算法、是否要求稳定
@@ -43,6 +45,7 @@ enum class Action { Start, Compare, Swap, Temp, Write, Pivot, Local, Fixed, Deci
 
 // 动作中的操作数：类型、下标和值
 struct Ref {
+    static Ref at(const Items& a, int i) { return {Area::Main, i, a[i]}; }
     Area area{Area::None};
     int index{-1};
     Item value{};
@@ -54,6 +57,8 @@ struct Stats {
     Count swaps{};
     Count mainWrites{};
     Count tempWrites{};
+    // 每写入一个数组元素算一次移动，交换写两次，局部变量暂存不计。
+    Count moves() const { return mainWrites + tempWrites; }
     Count calls{};
     Count loops{};
     Count liveBytes{};
@@ -66,7 +71,7 @@ struct Stats {
 struct Step {
     Action action{Action::Start};
     Algo active{Algo::Bubble};
-	int line{ 0 };// 伪代码行号
+	int line{ 0 };// Algorithms.cpp 实际行号
     Ref left{};
     Ref right{};
     int lo{-1};
@@ -89,6 +94,7 @@ struct Check {
 struct Sample {
     Count id{0};
     Items original;
+    std::wstring description;
 };
 
 // 一次运行的汇总：请求的算法、计数、校验结论、是否承诺稳定
@@ -106,8 +112,8 @@ struct RunResult {
     bool cancelled{false};
 };
 
-// 程序页面：主菜单、数据、选算法、播放、结果
-enum class Page { Home, Data, Choose, Play, Result, Exit };
+// 程序页面：主菜单、数据、选算法、播放
+enum class Page { Home, Data, Choose, Play, Exit };
 
 // 用户在播放中按 B 取消时抛出，由 Runner 捕获后把结果标记为 cancelled
 struct Cancelled {};
@@ -120,7 +126,8 @@ public:
 
 // 播放器的显示状态，Console 只读
 struct Playback {
-    bool paused{ true };              // 暂停中
-    int speedMs{ 150 };               // 当前档位：500 / 150 / 30
-    std::vector<char> marks;        // 每个下标的标记：'.' '?' 'X' '!' 等
+    std::vector<int> levels; // 原始样本中互不重复的数值，按升序排列
+    bool paused{true};
+    int speedTenths{10}; // 以 0.1 倍为一档
+    int delayMs() const { return (1500 + speedTenths / 2) / speedTenths; }
 };

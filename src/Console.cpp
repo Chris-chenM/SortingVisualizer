@@ -3,9 +3,10 @@
 #include "Catalog.h"
 
 #include <windows.h>
-#include <conio.h>
+#include <algorithm>
 
 #include <cstdio>
+#include <cwctype>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -18,6 +19,8 @@ Console::Console() {
     SetConsoleCP(CP_UTF8);
 
     HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    color_ = GetConsoleMode(out, &outputMode_) &&
+        SetConsoleMode(out, outputMode_ | ENABLE_PROCESSED_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
     CONSOLE_CURSOR_INFO ci{};
     if (GetConsoleCursorInfo(out, &ci)) {
         cursorVisible_ = ci.bVisible != FALSE;
@@ -34,6 +37,7 @@ Console::~Console() {
         SetConsoleCursorInfo(out, &ci);
     }
 
+    if (color_) SetConsoleMode(out, outputMode_);
     if (oldOutput_ != 0) {
         SetConsoleOutputCP(oldOutput_);
     }
@@ -52,63 +56,116 @@ Console::Size Console::measure() const {
                 csbi.srWindow.Bottom - csbi.srWindow.Top + 1};
 }
 
-std::string Console::readLine() {
-    // 输入时临时显示光标，读完再恢复隐藏状态
-    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
-    CONSOLE_CURSOR_INFO ci{};
-    const bool hasCursor = GetConsoleCursorInfo(out, &ci) != 0;
-    if (hasCursor) {
-        ci.bVisible = TRUE;
-        SetConsoleCursorInfo(out, &ci);
+Console::Point Console::click() const {
+    INPUT_RECORD event{};
+    DWORD count{};
+    HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+    while (ReadConsoleInputW(input, &event, 1, &count) && count) {
+        if (event.EventType == WINDOW_BUFFER_SIZE_EVENT) return {-1,-1};
+        if (event.EventType != MOUSE_EVENT) continue;
+        const auto& m = event.Event.MouseEvent;
+        if (m.dwEventFlags || !(m.dwButtonState & FROM_LEFT_1ST_BUTTON_PRESSED)) continue;
+        CONSOLE_SCREEN_BUFFER_INFO info{};
+        if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info))
+            return {m.dwMousePosition.X-info.srWindow.Left, m.dwMousePosition.Y-info.srWindow.Top};
     }
-
-    std::string line;
-    const bool got = static_cast<bool>(std::getline(std::cin, line));
-    eof_ = !got;
-
-    if (hasCursor) {
-        ci.bVisible = FALSE;
-        SetConsoleCursorInfo(out, &ci);
-    }
-    if (!got) {
-        return std::string();
-    }
-    if (!line.empty() && line.back() == '\r') {
-        line.pop_back();
-    }
-    return line;
+    return {-2,-2};
 }
 
-std::optional<int> Console::pollKey() {
-    if (!_kbhit()) {
-        return std::nullopt;
+Console::PlaybackInput::PlaybackInput() {
+    HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+    if (GetConsoleMode(input, &original_)) {
+        DWORD mode = (original_ | ENABLE_EXTENDED_FLAGS | ENABLE_MOUSE_INPUT | ENABLE_WINDOW_INPUT) & ~ENABLE_QUICK_EDIT_MODE;
+        changed_ = SetConsoleMode(input, mode) != 0;
     }
-    const int key = _getch();
-    if (key == 0 || key == 224) { // 方向键等扩展键：把后一个码一起吃掉
-        (void)_getch();
-        return std::nullopt;
+}
+
+Console::PlaybackInput::~PlaybackInput() {
+    if (changed_) SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), original_ | ENABLE_EXTENDED_FLAGS);
+}
+
+// 按钮和倍速标签占 17 列，右侧留 6 列显示如 1.5x 的读数。
+int Console::trackWidth(int cols) {
+    return std::clamp(cols - 25, 2, 31);
+}
+
+int Console::buttonKey(int x, int y, Size size, bool done) {
+    if (y != size.rows - 1) return 0;
+    const int track = trackWidth(size.cols);
+    x -= std::max(0, (size.cols - (done ? 16 : 23 + track)) / 2);
+    if (done) return x >= 0 && x < 16 ? 'b' : 0;
+    if (x >= 25 + track && x < 33 + track && size.cols >= 76) return 'b';
+    if (x >= 0 && x < 8) return ' ';
+    x -= 17;
+    if (x < 0 || x >= track) return 0;
+    return sliderEvent + 5 + (15 * x + (track - 1) / 2) / (track - 1);
+}
+
+std::optional<int> Console::pollKey(bool done) {
+    HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+    INPUT_RECORD event{};
+    DWORD count = 0;
+    while (PeekConsoleInputW(input, &event, 1, &count) && count) {
+        if (!ReadConsoleInputW(input, &event, 1, &count) || !count) break;
+        if (event.EventType == MOUSE_EVENT) {
+            const auto& mouse = event.Event.MouseEvent;
+            if (!(mouse.dwButtonState & FROM_LEFT_1ST_BUTTON_PRESSED)) {
+                draggingSpeed_ = false;
+                continue;
+            }
+            const bool moving = mouse.dwEventFlags == MOUSE_MOVED;
+            if (moving && (!draggingSpeed_ || done)) continue;
+            if (!moving && mouse.dwEventFlags != 0 && mouse.dwEventFlags != DOUBLE_CLICK) continue;
+            CONSOLE_SCREEN_BUFFER_INFO info{};
+            if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info)) {
+                const Size size = measure();
+                int x = mouse.dwMousePosition.X - info.srWindow.Left;
+                int y = mouse.dwMousePosition.Y - info.srWindow.Top;
+                if (moving) {
+                    const int track = trackWidth(size.cols);
+                    const int left = std::max(0, (size.cols - 23 - track) / 2) + 17;
+                    x = std::clamp(x, left, left + track - 1);
+                    y = size.rows - 1;
+                }
+                const int key = buttonKey(x, y, size, done);
+                draggingSpeed_ = key >= sliderEvent;
+                if (key) return key;
+            }
+        }
     }
-    return key;
+    return std::nullopt;
 }
 
 bool Console::interactive() const {
     HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD mode = 0;
-    return GetConsoleMode(out, &mode) != 0;
+    return GetConsoleMode(out, &mode) && GetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), &mode);
 }
 
 void Console::present(const std::wstring& screen) const {
     HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
     DWORD mode = 0;
     if (GetConsoleMode(out, &mode)) {
-        // 控制台：先擦掉可见窗口（上一帧更长的行会留下尾部），再定位到左上角整帧覆盖
+        // 彩色动画逐行覆盖。返回普通菜单时必须同时擦除字符和背景色。
+        const bool menu = screen.find(L"\x1b[") == std::wstring::npos;
+        if (color_ && menu) {
+            constexpr wchar_t clear[] = L"\x1b[0m\x1b[2J\x1b[H";
+            DWORD written = 0;
+            WriteConsoleW(out, clear, static_cast<DWORD>(std::size(clear) - 1), &written, nullptr);
+        }
         CONSOLE_SCREEN_BUFFER_INFO csbi{};
         if (GetConsoleScreenBufferInfo(out, &csbi)) {
             const COORD origin{csbi.srWindow.Left, csbi.srWindow.Top};
-            const int cols = csbi.srWindow.Right - csbi.srWindow.Left + 1;
-            const int rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
-            DWORD filled = 0;
-            FillConsoleOutputCharacterW(out, L' ', static_cast<DWORD>(cols * rows), origin, &filled);
+            if (!color_) {
+                // 缓冲区可能比窗口宽，按可见行清理，避免漏掉底部。
+                const DWORD cols = csbi.srWindow.Right - origin.X + 1;
+                DWORD filled = 0;
+                for (SHORT y = origin.Y; y <= csbi.srWindow.Bottom; ++y) {
+                    const COORD row{origin.X, y};
+                    FillConsoleOutputCharacterW(out, L' ', cols, row, &filled);
+                    FillConsoleOutputAttribute(out, csbi.wAttributes, cols, row, &filled);
+                }
+            }
             SetConsoleCursorPosition(out, origin);
         }
         // 帧占满窗口时，末尾换行会把画面向上滚一行；写屏时去掉末尾的 \r\n
@@ -142,179 +199,153 @@ void Console::present(const std::wstring& screen) const {
 
 std::wstring Console::format(const Step& step, const Items& a, const Stats& stats,
                              const Playback& pb) const {
-    const Size size = measure();
-    const int rows = size.rows > 0 ? size.rows : 25;
-    const int n = static_cast<int>(a.size());
+    return formatFrame(step, a, stats, pb, measure(), color_);
+}
 
-    const int leftWidth = 40;   // 左栏（信息 + 伪代码）宽度
-    const int cols = size.cols > 0 ? size.cols : 80;
-
-    // 固定行：顶部 5 行 + 柱图表头 1 行 + 图例/操作 2 行
-    int barRows = rows - 8;
-    if (barRows < 3) {
-        barRows = 3;
-    }
-
-    // 以最大绝对值定比例；全零时保持 1，避免除零
-    long long maxAbs = 1;
-    for (const Item& it : a) {
-        long long v = it.key;
-        if (v < 0) {
-            v = -v;
-        }
-        if (v > maxAbs) {
-            maxAbs = v;
-        }
-    }
-
-    // 横向柱长：预留 "下标 数值 标记 柱状图" 四列
-    int maxBar = cols - 20;
-    if (maxBar < 5) {
-        maxBar = 5;
-    }
-
-    // 行数不够时，显示以当前操作数为中心的窗口
-    int first = 0;
-    if (n > barRows) {
-        int active = 0;
-        if (step.left.index >= 0) {
-            active = step.left.index;
-        } else if (step.right.index >= 0) {
-            active = step.right.index;
-        }
-        first = active - barRows / 2;
-        if (first < 0) {
-            first = 0;
-        }
-        if (first > n - barRows) {
-            first = n - barRows;
-        }
-    }
-
-    // 已就位个数：标记为 '!' 的下标数
-    int fixedCount = 0;
-    for (std::size_t i = 0; i < pb.marks.size() && i < static_cast<std::size_t>(n); ++i) {
-        if (pb.marks[i] == '!') {
-            ++fixedCount;
-        }
-    }
-
-    // 数组预览：[5,2,4,1]，太长时截断
-    std::wstring values = L"[";
-    for (int i = 0; i < n && i < 12; ++i) {
-        if (i > 0) {
-            values += L",";
-        }
-        values += std::to_wstring(a[static_cast<std::size_t>(i)].key);
-    }
-    if (n > 12) {
-        values += L",…";
-    }
-    values += L"]";
-
-    const Info& info = Catalog::info(step.active);
-
-    std::wstring title = info.title;
-    title += L"  典型 ";
-    title += info.typical;
-    title += L"  空间 ";
-    title += info.space;
-
-    std::wstring state = pb.paused ? L"暂停" : L"播放";
-    const wchar_t* phase = L"";
-    switch (step.action) {
-    case Action::Start:
-        phase = L"初始";
-        break;
-    case Action::Compare:
-        phase = L"比较";
-        break;
-    case Action::Swap:
-        phase = L"交换";
-        break;
-    case Action::Done:
-        phase = L"完成";
-        break;
-    default:
-        break;
-    }
-    state += L"  ";
-    state += phase;
-    state += L"  ";
-    state += values;
-
-    std::wstring statsLine = L"C=" + std::to_wstring(stats.comparisons);
-    statsLine += L" S=" + std::to_wstring(stats.swaps);
-    statsLine += L" W=" + std::to_wstring(stats.mainWrites);
-    statsLine += L" L=" + std::to_wstring(stats.loops);
-    statsLine += L" F=" + std::to_wstring(stats.calls);
-    statsLine += L" Dpt=";
-    statsLine += (stats.maxDepth == 0) ? L"N/A" : std::to_wstring(stats.maxDepth);
-
-    std::wstring auxLine = L"辅助峰值 " + std::to_wstring(stats.peakBytes) + L" B    已就位 " +
-                           std::to_wstring(fixedCount) + L"/" + std::to_wstring(n);
-
-    // 右侧伪代码：> 表示当前教学行号
-    std::wstring code[5];
-    for (int i = 0; i < 5; ++i) {
-        const wchar_t* text = Catalog::codeLine(step.active, i);
-        if (text[0] == 0) {
+// 着色只切换前景色，当前执行行的背景贯穿整行。
+std::wstring Console::highlight(const std::wstring& text) {
+    std::wstring out;
+    const wchar_t* normal = L"\x1b[38;2;212;224;240m";
+    out += normal;
+    for (std::size_t i = 0; i < text.size();) {
+        if (!std::iswalnum(text[i]) && text[i] != L'_') {
+            out += text[i++];
             continue;
         }
-        const wchar_t mark = (i == step.line) ? L'>' : L' ';
-        code[i] = std::wstring(1, mark) + std::to_wstring(i) + L" " + text;
+        const auto start = i++;
+        while (i < text.size() && (std::iswalnum(text[i]) || text[i] == L'_')) ++i;
+        const auto word = text.substr(start, i - start);
+        const wchar_t* tint = nullptr;
+        if (word == L"int" || word == L"bool" || word == L"void" || word == L"const" ||
+            word == L"if" || word == L"for" || word == L"while" || word == L"break" ||
+            word == L"return" || word == L"static_cast") tint = L"\x1b[38;2;218;152;255m";
+        else if (std::iswdigit(word.front()) || word == L"true" || word == L"false" ||
+                 word == L"__LINE__") tint = L"\x1b[38;2;250;170;95m";
+        else if (i < text.size() && text[i] == L'(') tint = L"\x1b[38;2;99;191;255m";
+        else if (std::iswupper(word.front())) tint = L"\x1b[38;2;86;216;207m";
+        if (tint) out += tint;
+        out += word;
+        if (tint) out += normal;
     }
+    return out;
+}
 
-    // 左栏 5 行 + 右侧伪代码，用「|」分栏；用加宽对齐
+std::wstring Console::formatFrame(const Step& step, const Items& a, const Stats& stats,
+                                  const Playback& pb, Size size, bool color) {
+    const int n = static_cast<int>(a.size());
+    const auto& source = Catalog::source(step.active);
+    const int lines = static_cast<int>(source.size());
+    // 标题、上下间距和底部按钮共占四行。把柱区空余的行留给源码。
+    const int codeRows = std::max(5, std::min(lines, size.rows - n - 4));
+    const int visible = std::max(1, size.rows - codeRows - 4);
+    const int active = std::max(0, step.left.index >= 0 ? step.left.index : step.right.index);
+    const int first = std::clamp(active - visible / 2, 0, std::max(0, n - visible));
+    const int count = std::min(n, visible);
+    const bool done = step.action == Action::Done;
+    const wchar_t* reset = color ? L"\x1b[0m" : L"";
+    const wchar_t* orange = color ? L"\x1b[38;2;250;162;57m" : L"";
+    const wchar_t* cyan = color ? L"\x1b[38;2;0;177;211m" : L"";
+    const wchar_t* newline = color ? L"\x1b[K\r\n" : L"\r\n";
+    std::wstring name = Catalog::info(step.active).title;
+
+    const std::wstring summary[] = {
+        name, L"", L"比较次数  " + std::to_wstring(stats.comparisons),
+        L"交换次数  " + std::to_wstring(stats.swaps),
+        L"移动次数  " + std::to_wstring(stats.moves())
+    };
     std::wstring out;
-    out += padRight(title, leftWidth) + L"| 伪代码\r\n";
-    out += padRight(state, leftWidth) + L"| " + code[0] + L"\r\n";
-    out += padRight(statsLine, leftWidth) + L"| " + code[1] + L"\r\n";
-    out += padRight(auxLine, leftWidth) + L"| " + code[2] + L"\r\n";
-    out += padRight(L"", leftWidth) + L"| " + code[3] + L"\r\n";
-
-    // 横向柱区：每个下标一行，柱子从左往右伸
-    std::wstring header = padRight(L"下标", 4) + L" " + padRight(L"数值", 6) + L" " +
-                          padRight(L"标记", 4) + L" " + L"柱状图";
-    if (n > barRows) {
-        header += L"   [" + std::to_wstring(first + 1) + L"-" +
-                  std::to_wstring(first + barRows) + L" / " + std::to_wstring(n) + L"]";
+    int desiredWidth = 94;
+    for (const auto& line : source) {
+        desiredWidth = std::max(desiredWidth, textWidth(line.text) + 7);
     }
-    out += header + L"\r\n";
-
-    for (int row = first; row < n && row < first + barRows; ++row) {
-        const Item& it = a[static_cast<std::size_t>(row)];
-        long long absV = it.key;
-        if (absV < 0) {
-            absV = -absV;
-        }
-        int len = 0;
-        if (absV != 0) {
-            len = static_cast<int>((maxBar * absV + maxAbs / 2) / maxAbs);
-            if (len < 1) {
-                len = 1;
+    const int panel = std::clamp(size.cols - 21, 18, desiredWidth);
+    const int codeColumn = std::max(0, size.cols - panel - 1);
+    int focus = done ? lines - 1 : 0;
+    for (int i = 0; i < lines; ++i) {
+        if (source[i].number == step.line) focus = i;
+    }
+    const int top = std::clamp(focus - codeRows / 2, 0, std::max(0, lines - codeRows));
+    for (int i = 0; i <= codeRows; ++i) {
+        if (!i) out += cyan;
+        out += padRight(i < 5 ? summary[i] : L"", codeColumn);
+        if (!i) {
+            if (color) out += L"\x1b[48;2;21;34;54m\x1b[38;2;154;191;222m";
+            out += padRight(L"  Algorithms.cpp", panel);
+        } else if (top + i - 1 < lines) {
+            const auto& line = source[top + i - 1];
+            const bool current = !done && top + i - 1 == focus;
+            if (color) out += current ? L"\x1b[48;2;10;66;83m\x1b[38;2;70;226;255m"
+                                      : L"\x1b[48;2;10;18;31m\x1b[38;2;116;140;169m";
+            out += current ? L">" : L" ";
+            const auto number = std::to_wstring(line.number);
+            out += spaces(4 - textWidth(number)) + number + L"  ";
+            auto text = line.text;
+            const int limit = panel - 7;
+            if (textWidth(text) > limit) {
+                text.erase(0, text.find_first_not_of(L' '));
+                if (textWidth(text) > limit) text = text.substr(0, limit - 3) + L"...";
             }
+            out += color ? highlight(text) : text;
+            out += spaces(limit - textWidth(text));
         }
-        const wchar_t mark =
-            (static_cast<std::size_t>(row) < pb.marks.size()) ? static_cast<wchar_t>(pb.marks[row]) : L'.';
-
-        std::wstring line = padRight(std::to_wstring(row), 4) + L" " +
-                            padRight(std::to_wstring(it.key), 6) + L" " +
-                            padRight(std::wstring(1, mark), 4) + L" " +
-                            std::wstring(static_cast<std::size_t>(len), L'#');
-        out += line + L"\r\n";
+        out += reset;
+        out += newline;
     }
+    out += newline;
 
-    // 图例与操作栏：完成帧只提示 Enter
-    out += L"?比较  X交换  W写回  P基准  ~局部有序  !就位  .普通\r\n";
-    if (step.action == Action::Done) {
-        out += L"[Enter 查看结果]";
+    // 每个不同值占一档。整数步长保证相邻两档相差相同的字符列数。
+    const int width = std::max(1, size.cols - 9);
+    const int levels = std::max(1, static_cast<int>(pb.levels.size()));
+    const int stride = width / levels;
+    for (int i = first; i < n && i < first + visible; ++i) {
+        const int value = a[i].key;
+        int rank = 1;
+        for (int level : pb.levels) {
+            if (level >= value) break;
+            ++rank;
+        }
+        const int len = stride ? rank * stride : std::max(1, rank * width / levels);
+        const bool highlighted = i == step.left.index || i == step.right.index;
+        // 用背景色铺满字符单元，柱体之间不会留下字形缝隙。
+        const wchar_t* fill = highlighted ? L"\x1b[48;2;250;162;57m" : L"\x1b[48;2;0;177;211m";
+        const auto bar = [&](int length) -> std::wstring {
+            if (!length) return {};
+            if (!color) return std::wstring(length, L'█');
+            return fill + spaces(length) + reset;
+        };
+        if (highlighted) out += orange;
+        const auto label = std::to_wstring(value);
+        out += spaces(5 - textWidth(label)) + label + L" ";
+        out += reset;
+        out += L"│" + bar(len);
+        out += newline;
+    }
+    for (int i = count; i < visible; ++i) out += newline;
+    out += newline;
+    if (color) out += L"\x1b[2K";
+    if (done) {
+        const std::wstring back = L"[ 返回算法选择 ]";
+        out += spaces((size.cols - textWidth(back)) / 2) + back;
     } else {
-        out += L"[Space 播放/暂停] [N 单步] [B 取消]    [- 慢  *中  快 +] " +
-               std::to_wstring(pb.speedMs) + L" ms";
+        const int track = trackWidth(size.cols);
+        const int pos = ((pb.speedTenths - 5) * (track - 1) + 7) / 15;
+        out += spaces((size.cols - 23 - track) / 2);
+        if (color) out += pb.paused ? L"\x1b[30;48;2;0;177;211m" : L"\x1b[30;48;2;250;162;57m";
+        out += pb.paused ? L"[ 开始 ]" : L"[ 暂停 ]";
+        out += reset;
+        out += L"   倍速  ";
+        if (color) {
+            out += L"\x1b[48;2;0;177;211m" + spaces(pos);
+            out += L"\x1b[48;2;250;162;57m ";
+            out += L"\x1b[48;2;42;66;98m" + spaces(track - pos - 1) + reset;
+        } else {
+            out += std::wstring(pos, L'=') + L"o" + std::wstring(track - pos - 1, L'-');
+        }
+        out += L"  " + std::to_wstring(pb.speedTenths / 10) + L"." +
+               std::to_wstring(pb.speedTenths % 10) + L"x";
+        if (size.cols >= 76) out += L"  [ 返回 ]";
     }
     out += L"\r\n";
-
     return out;
 }
 

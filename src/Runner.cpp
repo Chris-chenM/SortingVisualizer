@@ -37,18 +37,9 @@ RunResult Runner::animate(const Sample& sample, const RunConfig& cfg, IStepSink&
             return result;
         }
 
-        // 完成帧：校验通过才发；高亮最后一行伪代码
-        int lastLine = 0;
-        for (int line = 0; line < 6; ++line) {
-            if (Catalog::codeLine(cfg.algo, line)[0] != 0) {
-                lastLine = line;
-            }
-        }
-
         Step done;
         done.action = Action::Done;
         done.active = cfg.algo;
-        done.line = lastLine;
         done.lo = 0;
         done.hi = n;
         sink.onStep(done, work, op.totals());
