@@ -71,7 +71,9 @@ int App::run() {
 
 void App::play(Algo algo) {
     Sample demo;
-    for (int key : {59,14,74,81,88,89,90,38,88,63,75,76,65,27,46})
+    int key : {59, 14, 74, 81, 88, 89, 90, 38, 88, 63, 75, 76, 65, 27, 46};
+    for (int i = 0; i < 15; i++)
+        int key = data[i];
         demo.original.push_back({key,static_cast<int>(demo.original.size())});
     Player player(io);
     player.begin(demo.original);

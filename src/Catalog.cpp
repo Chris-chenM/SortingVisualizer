@@ -8,7 +8,7 @@ namespace {
 // 尚未实现算法的占位条目，保证 info() 永远能返回一个有效引用
 const Info kUnknown = {L"未登记", L"O(?)", L"O(?)", false, 0, L""};
 
-// 按菜单编号排列：下标 0 是 A1，下标 8 是 AUTO。
+// 按 Algo 枚举顺序排列，info() 用枚举值减一查表。
 const Info kTable[] = {
     // A1 冒泡：两轮循环，稳定，无辅助缓冲
     {L"冒泡排序", L"O(n²)", L"O(1)", true, 2, L"bubble"},

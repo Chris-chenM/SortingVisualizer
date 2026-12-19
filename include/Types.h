@@ -8,8 +8,6 @@
 // 计数与字节统一用无符号 64 位，约1.8×10¹⁹
 using Count = std::uint64_t;
 
-// 一条记录：排序只看 key，origin 是输入时的原编号，从 0 开始。
-// 校验和稳定性观察都靠 origin，排序过程中它必须跟着 key 一起移动。
 struct Item {
 	std::int32_t key{};// 排序的关键字
 	int origin{};// 初始编号，排序过程中跟随 key 移动
@@ -17,7 +15,7 @@ struct Item {
 
 using Items = std::vector<Item>;
 
-// 菜单编号就是枚举值：1 冒泡、2 插入、3 选择、4 快排、5 归并、6 堆、7 基数、8 复合、9 AUTO
+// 枚举值从 1 起，对应 Catalog 的表下标加一。菜单显示顺序另见 App::choose 的 list。
 enum class Algo {
     Bubble = 1,
     Insertion,
@@ -89,8 +87,8 @@ struct Check {
     std::string message;
 };
 
-// 基类函数接口：排序只在有意义的动作处通知；接收者可以为空（无动画、纯计时）
-// 一次待排序的样本：原件带原编号
+// 基类
+// 待排序的样本
 struct Sample {
     Count id{0};
     Items original;

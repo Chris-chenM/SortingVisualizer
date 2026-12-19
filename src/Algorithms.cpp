@@ -172,6 +172,8 @@ void Algorithms::binary(Items& a, int lo, int sorted, int hi, Ops& op) {
     for (int i = sorted; i < hi; ++i) {
         op.loop();
         Ref held{Area::Held, -1, a[i]};
+        // 找第一个严格大于 held 的位置。相等时向右找，新记录排在旧记录之后。
+        // 折半只减少比较次数，后面的逐项右移仍可能花线性时间。
         int l = lo, r = i;
         while (l < r) {
             op.loop();
@@ -205,6 +207,8 @@ void Algorithms::shell(Items& a, Ops& op) {
 
 void Algorithms::sift(Items& a, int lo, int root, int hi, Ops& op) {
     Scope call(op, false);
+    // 堆可能只是数组的一段。先转相对下标 root-lo，再套左孩子公式 2*i+1，
+    // 加回 lo 得到 2*root-lo+1。每轮挑较大的孩子，交换后只需沿这一支继续。
     while (2 * root - lo + 1 < hi) {
         op.loop();
         int c = 2 * root - lo + 1;
@@ -235,10 +239,14 @@ void Algorithms::quick(Items& a, int lo, int hi, int budget, Ops& op) {
     while (hi - lo > 1) {
         op.loop();
         op.setRange(lo, hi);
+        // 普通快排用 -1 跳过两条分支。内省排序先处理小段，再判断是否退回堆排。
+        // 每次分区都消耗一次预算，包含用 while 继续处理的长段。
         if (budget >= 0 && hi-lo <= 8) return insertion(a, lo, hi, op);
         if (budget == 0) return heap(a, lo, hi, op);
         if (budget > 0) --budget;
         Ref pivot{Area::Pivot, -1, a[(lo+hi)/2]};
+        // 四段始终为 [lo,l) 小于、[l,i) 等于、[i,r) 待查、[r,hi) 大于基准。
+        // pivot 保存记录副本，所以中间位置被交换后，比较标准仍不变。
         int l = lo, i = lo, r = hi;
         while (i < r) {
             op.loop();
@@ -248,6 +256,7 @@ void Algorithms::quick(Items& a, int lo, int hi, int budget, Ops& op) {
                 ++l;
                 ++i;
             } else if (order > 0) {
+                // 从右端换来的记录还没检查，不能 ++i。即使不动 i，待查段也缩短了。
                 --r;
                 if (i != r) op.swapAt(a, i, r, __LINE__);
             } else ++i;
@@ -275,6 +284,7 @@ void Algorithms::intro(Items& a, Ops& op) {
 void Algorithms::hybrid(Items& a, Ops& op, bool stable) {
     Scope call(op, false);
     const int n = static_cast<int>(a.size());
+    // drops 只数相邻下降处。例如 [3,1,2] 有 1 处下降，却有 2 个逆序对。
     int drops = 0;
     for (int i = 1; i < n; ++i) {
         op.loop();
@@ -290,6 +300,7 @@ void Algorithms::tim(Items& a, Ops& op) {
     Scope call(op, false);
     const int n = static_cast<int>(a.size());
     int minRun = n, remainder = 0;
+    // 右移相当于除以 2。只要丢过一个 1，最后就向上取整，例如 65 得到 33。
     while (minRun >= 64) {
         op.loop();
         remainder |= minRun & 1;
@@ -307,6 +318,7 @@ void Algorithms::tim(Items& a, Ops& op) {
         int end = start + 1;
         op.setRange(start, n);
         if (end < n) {
+            // 只反转严格下降段。若把两个相等的键也一起反转，会破坏稳定性。
             bool down = op.cmp(a, Ref::at(a,start), Ref::at(a,end), __LINE__) > 0;
             ++end;
             while (end < n) {
@@ -328,6 +340,8 @@ void Algorithms::tim(Items& a, Ops& op) {
         // 恢复 X > Y + Z、Y > Z，最后强制合并剩余各段。
         while (top > 1) {
             op.loop();
+            // edge 是边界而非长度。例如 [0,40,75,110] 表示三段，长度为 40、35、35。
+            // 默认合并最后两段 Y、Z；若 X 比 Z 短，改合并 X、Y，保留末段 Z。
             int k = top-2;
             int z = edge[top]-edge[top-1];
             int y = edge[k+1]-edge[k];
