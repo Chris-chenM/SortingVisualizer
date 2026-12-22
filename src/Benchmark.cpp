@@ -4,6 +4,8 @@
 #include "Ops.h"
 #include "Verifier.h"
 #include <chrono>
+#include <future>
+#include <mutex>
 #include <stdexcept>
 
 Count Benchmark::median5(std::array<Count, 5> times) {
@@ -15,8 +17,42 @@ Count Benchmark::median5(std::array<Count, 5> times) {
     return times[2];
 }
 
+static void runOne(const Sample& sample, Measurement& m, int round) {
+    Algorithms algorithms;
+    Verifier verifier;
+    using Clock = std::chrono::steady_clock;
+    auto& row = m.row;
+    try {
+        Items work = sample.original;
+        Ops op;
+        op.reset(round == 6, nullptr, row.requested);
+        RunConfig cfg{row.requested};
+        const auto start = Clock::now();
+        algorithms.run(work, cfg, op);
+        const auto end = Clock::now();
+        row.check = verifier.verify(sample.original, work, row.guaranteed);
+        if (!row.check.ok) {
+            m.error = L"校验失败，首个异常下标 " + std::to_wstring(row.check.firstBad);
+        } else if (round == 6) {
+            row.stats = op.totals();
+            m.median = Benchmark::median5(m.nanos);
+        } else if (round > 0) {
+            m.nanos[round - 1] = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
+        }
+    } catch (const std::bad_alloc&) {
+        m.error = L"内存不足";
+    } catch (const std::invalid_argument&) {
+        m.error = L"算法不可用";
+    }
+    if (!m.error.empty()) {
+        std::wstring stage = round == 0 ? L"预热" : round == 6 ? L"计数" :
+            L"计时第 " + std::to_wstring(round) + L" 轮";
+        m.error = stage + L" " + m.error;
+    }
+}
+
 std::vector<Measurement> Benchmark::run(const Sample& sample, const std::vector<Algo>& candidates,
-                                        const Progress& progress) {
+                                        const Progress& progress, int workers, const Monitor& monitor) {
     if (sample.original.size() < 10001 || sample.original.size() > 100000 || candidates.size() < 2)
         throw std::invalid_argument("invalid benchmark batch");
     std::vector<Measurement> results(candidates.size());
@@ -26,45 +62,88 @@ std::vector<Measurement> Benchmark::run(const Sample& sample, const std::vector<
         results[i].row.requested = candidates[i];
         results[i].row.guaranteed = Catalog::guaranteed(candidates[i]);
     }
-    Algorithms algorithms;
-    Verifier verifier;
-    using Clock = std::chrono::steady_clock;
-    // 第 0 轮预热，第 1～5 轮轮换起点，第 6 轮单独计数。
-    for (int round = 0; round <= 6; ++round) {
-        for (std::size_t i = 0; i < results.size(); ++i) {
-            auto& m = results[(i + round) % results.size()];
-            if (!m.error.empty()) continue;
-            auto& row = m.row;
-            if (progress) progress(round, row.requested);
-            try {
-                Items work = sample.original;
-                Ops op;
-                op.reset(round == 6, nullptr, row.requested);
-                RunConfig cfg{row.requested};
-                const auto start = Clock::now();
-                algorithms.run(work, cfg, op);
-                const auto end = Clock::now();
-                row.check = verifier.verify(sample.original, work, row.guaranteed);
-                if (!row.check.ok) {
-                    m.error = L"校验失败，首个异常下标 " + std::to_wstring(row.check.firstBad);
-                } else if (round == 6) {
-                    row.stats = op.totals();
-                    m.median = median5(m.nanos);
-                } else if (round > 0) {
-                    m.nanos[round - 1] = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
+    if (workers == 1) {
+        int finished = 0;
+        for (int round = 0; round <= 6; ++round) {
+            for (std::size_t i = 0; i < results.size(); ++i) {
+                auto& m = results[(i + round) % results.size()];
+                if (m.error.empty()) {
+                    if (progress) progress(round, m.row.requested);
+                    if (monitor) monitor(Status{finished, {Task{m.row.requested, round}}});
+                    runOne(sample, m, round);
                 }
-            } catch (const std::bad_alloc&) {
-                m.error = L"内存不足";
-            } catch (const std::invalid_argument&) {
-                m.error = L"算法不可用";
-            }
-            if (!m.error.empty()) {
-                std::wstring stage = round == 0 ? L"预热" : round == 6 ? L"计数" :
-                    L"计时第 " + std::to_wstring(round) + L" 轮";
-                m.error = stage + L" " + m.error;
+                ++finished;
             }
         }
+        if (monitor) monitor(Status{finished, {std::nullopt}});
+        return results;
     }
+    if (workers != 2 && workers != 4 && workers != 6 && workers != 8)
+        throw std::invalid_argument("invalid worker count");
+
+    // Each task owns its measurement. Only the caller merges results and draws the UI.
+    Status state;
+    state.active.resize(workers);
+    const auto n = results.size();
+    auto phase = [&](int first, int last) {
+        std::vector<Measurement> slots;
+        for (int round = first; round <= last; ++round)
+            slots.insert(slots.end(), results.begin(), results.end());
+
+        std::mutex mutex;
+        std::size_t next = 0;
+        auto worker = [&](int id) {
+            for (;;) {
+                std::size_t index;
+                int round;
+                {
+                    std::lock_guard<std::mutex> lock(mutex);
+                    if (next == slots.size()) return;
+                    index = next++;
+                    round = first + static_cast<int>(index / n);
+                    state.active[id] = Task{slots[index].row.requested, round};
+                }
+                auto& slot = slots[index];
+                if (slot.error.empty()) runOne(sample, slot, round);
+                {
+                    std::lock_guard<std::mutex> lock(mutex);
+                    state.active[id].reset();
+                    ++state.finished;
+                }
+            }
+        };
+        std::vector<std::future<void>> pool;
+        for (int id = 0; id < workers; ++id)
+            pool.push_back(std::async(std::launch::async, worker, id));
+        for (auto& job : pool) {
+            while (job.wait_for(std::chrono::milliseconds(50)) != std::future_status::ready) {
+                if (monitor) {
+                    Status snapshot;
+                    {
+                        std::lock_guard<std::mutex> lock(mutex);
+                        snapshot = state;
+                    }
+                    monitor(snapshot);
+                }
+            }
+            job.get();
+        }
+        if (monitor) monitor(state);
+        for (std::size_t i = 0; i < slots.size(); ++i) {
+            auto& dest = results[i % n];
+            const auto& src = slots[i];
+            if (!dest.error.empty()) continue;
+            const int round = first + static_cast<int>(i / n);
+            if (!src.error.empty() || round == 0) dest = src;
+            else if (round < 6) dest.nanos[round-1] = src.nanos[round-1];
+            else {
+                dest.row = src.row;
+                dest.median = median5(dest.nanos);
+            }
+        }
+    };
+    phase(0, 0);
+    phase(1, 6);
     return results;
 }
 

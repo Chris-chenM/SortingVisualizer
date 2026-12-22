@@ -85,12 +85,12 @@ void Algorithms::bubble(Items& a, Ops& op) {
     const int n = static_cast<int>(a.size());
 
     for (int end = n - 1; end > 0; --end) {
-        op.loop(); // 外层每开始一轮算一次循环
+        op.loop(); 
 
         bool swapped = false;
         for (int j = 0; j < end; ++j) {
             op.loop(); // 内层每比较一对算一次循环
-
+            // LINE:C++ 预定义宏,表示当前源代码所在的行号
             const int r = op.cmp(a, Ref::at(a, j), Ref::at(a, j + 1), __LINE__);
             if (r > 0) {
                 op.swapAt(a, j, j + 1, __LINE__);
@@ -98,7 +98,6 @@ void Algorithms::bubble(Items& a, Ops& op) {
             }
         }
 
-        // 一整轮没有交换，说明已经有序，提前结束
         if (!swapped) {
             break;
         }

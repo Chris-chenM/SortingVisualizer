@@ -513,6 +513,23 @@ int TestSuite::runAll() {
               batch[0].row.stats.comparisons == 10000 && batch[1].row.check.ok &&
               batch[1].row.stats.peakBytes == 10001 * sizeof(Item), "T08 大样本七轮独立运行");
         check(Benchmark::median5({99, 2, 8, 7, 1}) == 7, "T26 五轮取第三小");
+        for (int workers : {2,4,6,8}) {
+            int finished = 0;
+            auto parallel = Benchmark::run(sample, {Algo::Bubble, Algo::Merge}, {}, workers,
+                [&](const Benchmark::Status& state) {
+                    check(state.finished >= finished && state.finished <= 14 &&
+                          state.active.size() == static_cast<std::size_t>(workers), "parallel progress");
+                    finished = state.finished;
+                });
+            check(finished == 14, "all parallel tasks finished");
+            for (std::size_t i=0; i<batch.size(); ++i) {
+                const auto& m = parallel[i];
+                check(m.error.empty() && m.row.check.ok && m.row.requested == batch[i].row.requested &&
+                      m.median == Benchmark::median5(m.nanos) &&
+                      m.row.stats.comparisons == batch[i].row.stats.comparisons &&
+                      m.row.stats.moves() == batch[i].row.stats.moves(), "parallel result parity");
+            }
+        }
         std::vector<Measurement> rows(5, batch[0]);
         rows[0].median = 20;
         rows[1].median = rows[2].median = 10;

@@ -18,9 +18,16 @@ struct RankEntry {
 
 class Benchmark {
 public:
+    struct Task { Algo algo; int round; };
+    struct Status {
+        int finished = 0;
+        std::vector<std::optional<Task>> active;
+    };
+    using Monitor = std::function<void(const Status&)>;
     using Progress = std::function<void(int, Algo)>;
     static std::vector<Measurement> run(const Sample& sample, const std::vector<Algo>& candidates,
-                                        const Progress& progress = {});
+                                        const Progress& progress = {}, int workers = 1,
+                                        const Monitor& monitor = {});
     static Count median5(std::array<Count, 5> times);
     static std::vector<RankEntry> rank(const std::vector<Measurement>& results, char metric);
 private:

@@ -3,10 +3,10 @@
 #include "Catalog.h"
 #include <algorithm>
 
-Menu::Menu(Console& console, const std::wstring& title, int width)
-    : io(console), size(io.measure()), margin(std::max(0,(size.cols-width)/2)), x(margin) {
+Menu::Menu(Console& console, const std::wstring& title, int minWidth)
+    : io(console), size(io.measure()), contentWidth(minWidth) {
     if (io.color()) screen = L"\x1b[0m\x1b[2J\x1b[H\x1b[96m";
-    screen.append(margin, L' ');
+    next(0);
     label(title);
     if (io.color()) screen += L"\x1b[0m";
     if (!title.empty()) next(2);
@@ -15,13 +15,14 @@ Menu::Menu(Console& console, const std::wstring& title, int width)
 void Menu::label(const std::wstring& text) {
     screen += text;
     x += Console::textWidth(text);
+    contentWidth = std::max(contentWidth, x);
 }
 
 void Menu::next(int lines) {
     y += lines;
     while (lines--) screen += L"\r\n";
-    screen.append(margin,L' ');
-    x = margin;
+    lineStarts.push_back(screen.size());
+    x = 0;
 }
 
 void Menu::button(int id, const std::wstring& title, bool selected, int width) {
@@ -37,15 +38,27 @@ void Menu::button(int id, const std::wstring& title, bool selected, int width) {
     label(L" ");
 }
 
-int Menu::wait() {
+int Menu::wait(Align align) {
+    // Keep button coordinates relative to the menu until the layout is complete.
+    const int left = std::max(0, (size.cols - contentWidth) / 2);
+    const int top = align == Align::Top ? 0 : std::max(0, (size.rows - (y + 1)) / 2);
+    std::wstring centered = screen.substr(0, lineStarts.front());
+    for (int i = 0; i < top; ++i) centered += L"\r\n";
+    for (std::size_t i = 0; i < lineStarts.size(); ++i) {
+        const auto end = i+1 < lineStarts.size() ? lineStarts[i+1] : screen.size();
+        centered.append(left, L' ');
+        centered.append(screen, lineStarts[i], end - lineStarts[i]);
+    }
     const bool fits = size.cols >= 76 && size.rows > y;
-    io.present(fits ? screen : L"请放大控制台窗口，至少 76 列、" + std::to_wstring(y+1) + L" 行");
+    io.present(fits ? centered : L"请放大控制台窗口，至少 76 列、" + std::to_wstring(y+1) + L" 行");
     if (!io.interactive()) return 0;
     for (;;) {
         auto p = io.click();
         if (p.x == -2) return 0;
         auto current = io.measure();
         if (p.x < 0 || current.cols != size.cols || current.rows != size.rows) return -1;
+        p.x -= left;
+        p.y -= top;
         if (fits) for (auto hit : hits)
             if (hit.y == p.y && p.x >= hit.x && p.x < hit.x+hit.width) return hit.id;
     }
@@ -53,8 +66,8 @@ int Menu::wait() {
 
 int App::run() {
     Console::PlaybackInput mouse;
-    for (;;) {
-        Menu menu(io,L"SORT LAB    排序算法演示",40);
+    while (true) {
+        Menu menu(io,L"SORTVISUALIZER    排序算法演示",40);
         menu.next();
         menu.button(1,L"排序可视化演示");
         menu.next(2);
@@ -71,10 +84,10 @@ int App::run() {
 
 void App::play(Algo algo) {
     Sample demo;
-    int key : {59, 14, 74, 81, 88, 89, 90, 38, 88, 63, 75, 76, 65, 27, 46};
-    for (int i = 0; i < 15; i++)
-        int key = data[i];
+    const int data[] = {59, 14, 74, 81, 88, 89, 90, 38, 88, 63, 75, 76, 65, 27, 46};
+    for (int key : data) {
         demo.original.push_back({key,static_cast<int>(demo.original.size())});
+    }
     Player player(io);
     player.begin(demo.original);
     Runner runner;
@@ -86,7 +99,7 @@ void App::play(Algo algo) {
     }
 }
 
-void App::choose(bool comparison, const GenerateOptions& options) {
+void App::choose(bool comparison, const GenerateOptions& options, int workers) {
     constexpr Algo list[] = {Algo::Insertion,Algo::Binary,Algo::Shell,Algo::Bubble,
         Algo::Selection,Algo::Quick,Algo::Heap,Algo::Merge,Algo::Hybrid,Algo::Intro,Algo::Tim};
     std::vector<Algo> selected;
@@ -119,12 +132,25 @@ void App::choose(bool comparison, const GenerateOptions& options) {
             if (!comparison) play(selected.front());
             else {
                 auto sample = DataFactory::make(options,true,1);
-                int finished = 0;
-                auto results = Benchmark::run(sample,selected,[&](int,Algo a) {
-                    io.present(L"正在对比    " + std::to_wstring(++finished) + L" / " +
-                        std::to_wstring(selected.size()*7) + L"    " + Catalog::info(a).title);
-                });
-                ranking(results);
+                std::wstring previous;
+                auto show = [&](const Benchmark::Status& status) {
+                    std::wstring screen = workers == 1 ? L"标准模式" :
+                        L"并行模式 · " + std::to_wstring(workers) + L" 线程";
+                    screen += L"    已完成 " + std::to_wstring(status.finished) +
+                              L" / " + std::to_wstring(selected.size()*7) + L"\r\n";
+                    for (std::size_t i=0; i<status.active.size(); ++i) {
+                        screen += L"\r\n线程 " + std::to_wstring(i+1) + L"    ";
+                        const auto& task = status.active[i];
+                        if (!task) { screen += L"空闲"; continue; }
+                        screen += task->round == 0 ? L"预热      " : task->round == 6 ?
+                            L"统计      " : L"计时 " + std::to_wstring(task->round) + L"/5  ";
+                        screen += Catalog::info(task->algo).title;
+                    }
+                    if (screen != previous) io.present(screen);
+                    previous = screen;
+                };
+                auto results = Benchmark::run(sample,selected,{},workers,show);
+                ranking(results,workers);
                 return;
             }
         } else if (id > 0) {

@@ -7,6 +7,9 @@
 void App::generate() {
     GenerateOptions g;
     g.size = 10001;
+    bool parallel = false;
+    int workers = 4;
+    constexpr int counts[] = {2,4,6,8};
     constexpr int sizes[] = {10001,20000,50000,100000};
     constexpr int bounds[] = {99,999,9999};
     constexpr int seeds[] = {42,123,2026,31415};
@@ -39,12 +42,21 @@ void App::generate() {
                 menu.label(L"键值范围有限，将使用全部可用键值，实际重复率会更高。");
             }
         }
-        menu.next(3);
+        menu.next(2);
+        menu.label(L"执行模式  ");
+        menu.button(70,L"标准",!parallel);
+        menu.button(71,L"并行",parallel);
+        if (parallel) {
+            menu.label(L"  线程数 ");
+            for (int j=0; j<4; ++j)
+                menu.button(80+j,std::to_wstring(counts[j]),workers==counts[j]);
+        }
+        menu.next(2);
         menu.button(1,L"选择算法");
         menu.button(0,L"返回首页");
         int id=menu.wait();
         if (!id) return;
-        if (id==1) return choose(true,g);
+        if (id==1) return choose(true,g,parallel ? workers : 1);
         int i=id%10;
         switch (id/10) {
         case 1: g.distribution=i+1; break;
@@ -53,11 +65,13 @@ void App::generate() {
         case 4: g.high=bounds[i]; break;
         case 5: g.seed=seeds[i]; break;
         case 6: g.percent=rates[i]; break;
+        case 7: parallel = i==1; break;
+        case 8: workers = counts[i]; break;
         }
     }
 }
 
-void App::ranking(const std::vector<Measurement>& results) {
+void App::ranking(const std::vector<Measurement>& results, int workers) {
     constexpr const wchar_t* titles[] = {L"运行时间(ms)",L"比较次数",L"交换次数",L"移动次数",L"内存峰值(B)",
         L"稳定性",L"函数调用次数",L"循环次数",L"嵌套深度"};
     constexpr int widths[] = {14,11,11,11,12,8,14,11,10};
@@ -98,7 +112,9 @@ void App::ranking(const std::vector<Measurement>& results) {
         }
         menu.next();
         menu.button(0,L"返回首页");
-        int id=menu.wait();
+        menu.label(workers == 1 ? L"  标准模式 · 单线程" :
+            L"  并行模式 · " + std::to_wstring(workers) + L" 线程");
+        int id=menu.wait(Menu::Align::Top);
         if (!id) return;
         if (id>0) metric=id;
     }
