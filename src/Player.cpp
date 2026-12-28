@@ -56,6 +56,7 @@ void Player::handle(int key) {
     }
 }
 
+// 三类数据传递给播放器
 void Player::onStep(const Step& step, const Items& a, const Stats& stats) {
     frameStart_ = std::chrono::steady_clock::now();
     deadline_ = frameStart_ + std::chrono::milliseconds(state_.delayMs());

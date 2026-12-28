@@ -1,11 +1,12 @@
 #include "Ops.h"
 
+// 重置
 void Ops::reset(bool detailed, IStepSink* receiver, Algo requested) {
-    stats_ = Stats{};    // 整体覆盖清零，峰值和深度也一起清
-    count_ = detailed;   // 是否计数（纯计时轮传 false）
-    sink_ = receiver;    // 可空：空表示无动画
-    active_ = requested; // 之后每个 Step 都带这个算法编号
-    lo_ = -1;            // 区间重置，避免沿用上一轮
+    stats_ = Stats{};    // 清零
+    count_ = detailed;   // 是否开启统计
+    sink_ = receiver;    // 是否需要动画
+    active_ = requested; // 算法名
+	lo_ = -1;            // 左右区间清零
     hi_ = -1;
 }
 

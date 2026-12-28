@@ -5,14 +5,16 @@
 #include <string>
 #include <vector>
 
-// 计数与字节统一用无符号 64 位，约1.8×10¹⁹
 using Count = std::uint64_t;
 
+// 核心数据结构
+// 单条记录
 struct Item {
 	std::int32_t key{};// 排序的关键字
 	int origin{};// 初始编号，排序过程中跟随 key 移动
 };
 
+// 记录集合
 using Items = std::vector<Item>;
 
 // 枚举值从 1 起，对应 Catalog 的表下标加一。菜单显示顺序另见 App::choose 的 list。
@@ -30,7 +32,7 @@ enum class Algo {
     Tim
 };
 
-// 一次运行用的配置：选哪个算法、是否要求稳定
+// 排序运行配置
 struct RunConfig {
     Algo algo{Algo::Bubble};
     bool requireStable{false};
@@ -49,22 +51,23 @@ struct Ref {
     Item value{};
 };
 
-// 一次运行累计的统计量，开始时全部清零
+// 多算法比较中的排行榜特征
 struct Stats {
-    Count comparisons{};
-    Count swaps{};
-    Count mainWrites{};
-    Count tempWrites{};
+    Count comparisons{};//  比较次数
+    Count swaps{};//    交换次数
+    Count mainWrites{};//   主数组写入次数
+    Count tempWrites{};//	临时数组写入次数    
     // 每写入一个数组元素算一次移动，交换写两次，局部变量暂存不计。
     Count moves() const { return mainWrites + tempWrites; }
-    Count calls{};
-    Count loops{};
-    Count liveBytes{};
-    Count peakBytes{};
-    int activeDepth{};
-    int maxDepth{};
+    Count calls{};//	函数调用次数
+	Count loops{};//	循环体执行次数
+    Count liveBytes{};//	当前登记的辅助空间
+    Count peakBytes{};//	辅助空间峰值
+    int activeDepth{};//	当前递归深度
+    int maxDepth{};//	最大递归深度
 };
 
+// 描述当前发生的动作
 // 通知给播放器的一帧动作：做什么、哪个算法、教学行号、两个操作数和作用区间
 struct Step {
     Action action{Action::Start};
@@ -76,15 +79,15 @@ struct Step {
     int hi{-1};
 };
 
-// 一次校验的结论：记录是否完整、是否非降序、同键顺序是否被破坏
+// 保存一次校验的结果
 struct Check {
-    bool ordered{};
-    bool sameRecords{};
-    bool ok{};
+    bool ordered{};//是否已确认有序
+    bool sameRecords{};//	是否已确认记录完整
+    bool ok{};//	最终是否校验通过
     // 空表示没有同键、无法观察；true 表示本次保序；false 表示本次失序
-    std::optional<bool> observedStable;
-    int firstBad{-1};
-    std::string message;
+    std::optional<bool> observedStable;//本次实际观察到的稳定性
+    int firstBad{-1};//	发现的第一个异常位置
+    std::string message;//	校验结果说明
 };
 
 // 基类
@@ -97,17 +100,18 @@ struct Sample {
 
 // 一次运行的汇总：请求的算法、计数、校验结论、是否承诺稳定
 struct Row {
-    Algo requested{Algo::Bubble};
-    Stats stats{};
-    Check check{};
-    bool guaranteed{false};
-    std::string failure;
+	Algo requested{ Algo::Bubble };//	本次请求执行的算法
+    Stats stats{};//	本次运行的统计结果
+    Check check{};//本次运行的校验结论
+    bool guaranteed{false};//	算法是否承诺稳定
+    std::string failure;//	运行失败的说明
 };
 
+// 排序运行结果
 struct RunResult {
-    Items output;
-    Row row;
-    bool cancelled{false};
+    Items output;//	排序完成后的数组
+    Row row;//	本次算法运行汇总
+    bool cancelled{false};//	是否被用户取消
 };
 
 // 程序页面：主菜单、数据、选算法、播放

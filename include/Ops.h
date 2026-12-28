@@ -2,10 +2,11 @@
 
 #include "Types.h"
 
-// 所有统计的唯一入口：算法只调这里的方法，不自己改计数。
+// 封装所有统计、计数、通知的操作
 class Ops {
 public:
     // 每轮开始调用：清零统计、设定是否计数、接收者和当前算法
+    // 每次排序之前初始化运行状态
     void reset(bool detailed, IStepSink* receiver, Algo requested);
 
     // 返回引用而不是副本，避免每轮复制整个 Stats

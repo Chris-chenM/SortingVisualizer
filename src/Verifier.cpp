@@ -13,16 +13,16 @@ Check Verifier::verify(const Items& original, const Items& output, bool guarante
                     std::to_string(output.size()) + " 项";
         return c;
     }
-
+    //处理空数组   
     if (n == 0) {
         c.ordered = true;
         c.sameRecords = true;
         c.ok = true;
         c.message = "空数组";
-        return c;
+        return c;//提前返回（Early Return）
     }
 
-    // 每条原记录恰好出现一次，且键不能被改动
+    // 检查记录重复和丢失
     std::vector<char> seen(static_cast<std::size_t>(n), 0);
     for (int i = 0; i < n; ++i) {
         const int id = output[static_cast<std::size_t>(i)].origin;
@@ -38,7 +38,7 @@ Check Verifier::verify(const Items& original, const Items& output, bool guarante
             return c;
         }
         seen[static_cast<std::size_t>(id)] = 1;
-
+        // 关键字有没有被篡改
         const Item& got = output[static_cast<std::size_t>(i)];
         const Item& want = original[static_cast<std::size_t>(id)];
         if (got.key != want.key) {
@@ -48,9 +48,9 @@ Check Verifier::verify(const Items& original, const Items& output, bool guarante
             return c;
         }
     }
+    // 检查有序性
     c.sameRecords = true;
 
-    // 键必须非降序
     for (int i = 1; i < n; ++i) {
         const Item& a = output[static_cast<std::size_t>(i - 1)];
         const Item& b = output[static_cast<std::size_t>(i)];
@@ -63,6 +63,7 @@ Check Verifier::verify(const Items& original, const Items& output, bool guarante
     }
     c.ordered = true;
 
+    // 检查稳定性
     // 同键记录的原编号必须递增，否则说明本次运行破坏了稳定
     bool hasEqual = false;
     bool stable = true;
