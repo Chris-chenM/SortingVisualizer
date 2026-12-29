@@ -50,7 +50,10 @@ Sample DataFactory::make(const GenerateOptions& g, bool comparison, Count id) { 
         fillRepeated(a, g, rng, description);  // 调用专门的填充和洗牌过程
     } else {  // 上面的条件不成立时走这里
         std::uniform_int_distribution<int> pick(g.low, g.high);  // 创建包含上下界的均匀整数分布
-        for (auto& item : a) item.key = g.distribution == 6 ? g.low : pick(rng);  // 全等模式固定取下界，其他模式逐个取随机值
+        for (auto& item : a) {
+            if (g.distribution == 6) item.key = g.low;
+            else item.key = pick(rng);
+        }
         if (g.distribution >= 2 && g.distribution <= 4) {  // 有序、逆序、近乎有序都从升序数组加工
             Ops op;  // 准备数据生成阶段独立的操作对象
             op.reset(false, nullptr, Algo::Merge);  // 关闭动画和计数，生成开销不计入测试

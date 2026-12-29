@@ -16,8 +16,8 @@
 Console::Console() {  
     oldOutput_ = GetConsoleOutputCP();  // 备份原输出代码页
     oldInput_ = GetConsoleCP();  // 备份原输入代码页
-    SetConsoleOutputCP(CP_UTF8);  // 把输出编码切换到 UTF-8
-    SetConsoleCP(CP_UTF8);  // 输入端也使用 UTF-8
+    SetConsoleOutputCP(CP_UTF8); 
+    SetConsoleCP(CP_UTF8); 
 
     HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);  // 取得标准输出的 Windows 句柄
     color_ = GetConsoleMode(out, &outputMode_) &&  // 先保存当前输出模式，成功才尝试下一步
@@ -30,22 +30,23 @@ Console::Console() {
     } 
 } 
 
-Console::~Console() {  // 控制台对象销毁时恢复显示环境
+Console::~Console() {  
     HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);  // 重新获取标准输出句柄
     CONSOLE_CURSOR_INFO ci{};  // 准备光标信息结构体
     if (GetConsoleCursorInfo(out, &ci)) {  // 保留光标其他属性，只恢复可见性
-        ci.bVisible = cursorVisible_ ? TRUE : FALSE;  // 将保存的布尔值转为 Windows 使用的标志
+        if (cursorVisible_) ci.bVisible = TRUE;
+        else ci.bVisible = FALSE;
         SetConsoleCursorInfo(out, &ci);  // 应用恢复后的光标设置
-    }  // 结束条件分支
+    }  
 
     if (color_) SetConsoleMode(out, outputMode_);  // 仅在成功修改过输出模式时恢复
     if (oldOutput_ != 0) {  // 原输出代码页有效才恢复
         SetConsoleOutputCP(oldOutput_);  // 还原输出编码
-    }  // 结束条件分支
+    }  
     if (oldInput_ != 0) {  // 检查是否成功读取过输入代码页
         SetConsoleCP(oldInput_);  // 还原输入编码
-    }  // 结束条件分支
-}  // 结束Console::~Console 函数
+    } 
+}  
 
 // 读取可见窗口的列数和行数
 Console::Size Console::measure() const {  
@@ -95,8 +96,13 @@ int Console::trackWidth(int cols) {  // 计算滑块轨道占用的列数
 int Console::buttonKey(int x, int y, Size size, bool done) {  // 把一次点击换算为播放器可识别的操作
     if (y != size.rows - 1) return 0;  // 控制栏只占最底行
     const int track = trackWidth(size.cols);  // 按窗口宽度算出当前轨道长度
-    x -= std::max(0, (size.cols - (done ? 16 : 23 + track)) / 2);  // 扣除控制栏左边空白，完成时只剩返回按钮
-    if (done) return x >= 0 && x < 16 ? 'b' : 0;  // 完成页只响应返回区域
+    int controlWidth = 23 + track;
+    if (done) controlWidth = 16;
+    x -= std::max(0, (size.cols - controlWidth) / 2);
+    if (done) {
+        if (x >= 0 && x < 16) return 'b';
+        return 0;
+    }
     if (x >= 25 + track && x < 33 + track && size.cols >= 76) return 'b';  // 窗口够宽时右侧按钮对应返回命令
     if (x >= 0 && x < 8) return ' ';  // 左侧开始或暂停按钮等价于空格
     x -= 17;  // 把坐标原点移到轨道左端
@@ -146,17 +152,17 @@ bool Console::interactive() const {
     return GetConsoleMode(out, &mode) && GetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), &mode);  // 输入和输出均可读取控制台模式时才允许交互
 }  
 
-void Console::present(const std::wstring& screen) const {  // 把一整帧写到控制台或重定向输出
+// 展示界面并刷新
+void Console::present(const std::wstring& screen) const {  
     HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);  // 获取当前标准输出目标
     DWORD mode = 0;  // 准备接收输出模式
-    if (GetConsoleMode(out, &mode)) {  // 直接连接控制台时使用宽字符接口
-        // 彩色动画逐行覆盖。返回普通菜单时必须同时擦除字符和背景色。
+    if (GetConsoleMode(out, &mode)) {  
         const bool menu = screen.find(L"\x1b[") == std::wstring::npos;  // 检查画面中是否已经包含终端转义序列
         if (color_ && menu) {  // 支持颜色且画面没有自带控制码时先清屏
             constexpr wchar_t clear[] = L"\x1b[0m\x1b[2J\x1b[H";  // 依次重置样式、擦屏和归位光标
             DWORD written = 0;  // 接收实际写入的字符数
             WriteConsoleW(out, clear, static_cast<DWORD>(std::size(clear) - 1), &written, nullptr);  // 写入清屏指令，不包含字符串末尾的空字符
-        }  // 结束条件分支
+        } 
         CONSOLE_SCREEN_BUFFER_INFO csbi{};  // 准备获取当前窗口区域和文字属性
         if (GetConsoleScreenBufferInfo(out, &csbi)) {  // 读到窗口范围后定位绘图原点
             const COORD origin{csbi.srWindow.Left, csbi.srWindow.Top};  // 使用可见区域左上角，兼容滚动后的窗口
@@ -237,9 +243,14 @@ std::wstring Console::highlight(const std::wstring& text) {  // 为单行 C++ �
 std::wstring Console::drawBars(const Step& step, const Items& a, const Playback& pb,  // 为当前可见的一段数组绘制横条
                                int first, int count, int visible, int cols, bool color) {  // 指定显示范围、窗口宽度和是否使用颜色
     std::wstring out;  // 按行累加条形图
-    const wchar_t* orange = color ? L"\x1b[38;2;250;162;57m" : L"";  // 操作中的数值用橙色显示
-    const wchar_t* reset = color ? L"\x1b[0m" : L"";  // 颜色关闭时不插入重置指令
-    const wchar_t* newline = color ? L"\x1b[K\r\n" : L"\r\n";  // 彩色模式换行前清掉旧行尾
+    const wchar_t* orange = L"";
+    const wchar_t* reset = L"";
+    const wchar_t* newline = L"\r\n";
+    if (color) {
+        orange = L"\x1b[38;2;250;162;57m";
+        reset = L"\x1b[0m";
+        newline = L"\x1b[K\r\n";
+    }
     // 每个不同值占一档。整数步长保证相邻两档相差相同的字符列数。
     const int width = std::max(1, cols - 9);  // 为数值和分隔符预留列数，至少保留一格
     const int levels = std::max(1, static_cast<int>(pb.levels.size()));  // 等级数至少取一，防止除零
@@ -251,10 +262,14 @@ std::wstring Console::drawBars(const Step& step, const Items& a, const Playback&
             if (level >= value) break;  // 遇到当前值时停止累加
             ++rank;  // 每遇到一个更小值就提高一级
         }  // 结束遍历循环
-        const int len = stride ? rank * stride : std::max(1, rank * width / levels);  // 能等距绘制就乘步长，否则按比例压缩且至少占一格
+        int len;
+        if (stride) len = rank * stride;
+        else len = std::max(1, rank * width / levels);
         const bool highlighted = i == step.left.index || i == step.right.index;  // 判断当前记录是否参与本次操作
         // 用背景色铺满字符单元，柱体之间不会留下字形缝隙。
-        const wchar_t* fill = highlighted ? L"\x1b[48;2;250;162;57m" : L"\x1b[48;2;0;177;211m";  // 参与操作的条为橙色，其余为蓝色
+        const wchar_t* fill;
+        if (highlighted) fill = L"\x1b[48;2;250;162;57m";
+        else fill = L"\x1b[48;2;0;177;211m";
         std::wstring bar;  // 暂存这一条的绘制结果
         if (color) bar = fill + spaces(len) + reset;  // 彩色模式用带背景色的空格组成横条
         else bar = std::wstring(len, L'█');  // 无颜色支持时改用实心方块字符
@@ -277,13 +292,19 @@ std::wstring Console::formatFrame(const Step& step, const Items& a, const Stats&
     // 标题、上下间距和底部按钮共占四行。把柱区空余的行留给源码。
     const int codeRows = std::max(5, std::min(lines, size.rows - n - 4));  // 给数组和控件预留空间后决定代码区高度，至少五行
     const int visible = std::max(1, size.rows - codeRows - 4);  // 分配条形图可见行数，至少一行
-    const int active = std::max(0, step.left.index >= 0 ? step.left.index : step.right.index);  // 优先跟随左操作数，缺失时使用右操作数或零
+    int active = step.left.index;
+    if (active < 0) active = std::max(0, step.right.index);
     const int first = std::clamp(active - visible / 2, 0, std::max(0, n - visible));  // 让活动项尽量居中，滚动范围不超出数组
     const int count = std::min(n, visible);  // 实际绘制数量不能超过记录数
     const bool done = step.action == Action::Done;  // 判断是否切换为完成画面
-    const wchar_t* reset = color ? L"\x1b[0m" : L"";  // 按颜色支持选择样式重置串
-    const wchar_t* cyan = color ? L"\x1b[38;2;0;177;211m" : L"";  // 为算法名称等标题准备青色
-    const wchar_t* newline = color ? L"\x1b[K\r\n" : L"\r\n";  // 换行时按需擦除旧画面残留
+    const wchar_t* reset = L"";
+    const wchar_t* cyan = L"";
+    const wchar_t* newline = L"\r\n";
+    if (color) {
+        reset = L"\x1b[0m";
+        cyan = L"\x1b[38;2;0;177;211m";
+        newline = L"\x1b[K\r\n";
+    }
     std::wstring name = Catalog::info(step.active).title;  // 查找当前算法的显示名称
 
     const std::wstring summary[] = {  // 组装左侧统计面板的五行内容
@@ -298,23 +319,28 @@ std::wstring Console::formatFrame(const Step& step, const Items& a, const Stats&
     }  // 结束遍历循环
     const int panel = std::clamp(size.cols - 21, 18, desiredWidth);  // 结合窗口剩余空间约束面板宽度
     const int codeColumn = std::max(0, size.cols - panel - 1);  // 计算右侧源码区的起始列
-    int focus = done ? lines - 1 : 0;  // 初始帧看开头，完成帧看末尾
+    int focus = 0;
+    if (done) focus = lines - 1;
     for (int i = 0; i < lines; ++i) {  // 遍历源码索引以匹配真实文件行号
         if (source[i].number == step.line) focus = i;  // 将 __LINE__ 对应的行作为显示焦点
     }  // 结束遍历循环
     const int top = std::clamp(focus - codeRows / 2, 0, std::max(0, lines - codeRows));  // 在不越界的前提下把焦点放到面板中间
     for (int i = 0; i <= codeRows; ++i) {  // 第零行是标题，其余为源码行
         if (!i) out += cyan;  // 第一行算法名使用青色
-        out += padRight(i < 5 ? summary[i] : L"", codeColumn);  // 左侧统计不足时用空白补齐到源码起始列
+        if (i < 5) out += padRight(summary[i], codeColumn);
+        else out += padRight(L"", codeColumn);
         if (!i) {  // 第一行显示源码文件名
             if (color) out += L"\x1b[48;2;21;34;54m\x1b[38;2;154;191;222m";  // 设置文件标题的背景和前景
             out += padRight(L"  Algorithms.cpp", panel);  // 在文件名右侧补齐整列
         } else if (top + i - 1 < lines) {  // 判断当前位置是否还有源码可显示
             const auto& line = source[top + i - 1];  // 减一扣除标题占用的一行
             const bool current = !done && top + i - 1 == focus;  // 完成帧不再高亮某个操作
-            if (color) out += current ? L"\x1b[48;2;10;66;83m\x1b[38;2;70;226;255m"  // 当前行使用更亮的背景和文字
-                                      : L"\x1b[48;2;10;18;31m\x1b[38;2;116;140;169m";  // 普通行使用较暗的配色
-            out += current ? L">" : L" ";  // 用箭头标记当前执行行，纯文本模式也能看到
+            if (color) {
+                if (current) out += L"\x1b[48;2;10;66;83m\x1b[38;2;70;226;255m";
+                else out += L"\x1b[48;2;10;18;31m\x1b[38;2;116;140;169m";
+            }
+            if (current) out += L">";
+            else out += L" ";
             const auto number = std::to_wstring(line.number);  // 把物理行号转换为文字
             out += spaces(4 - textWidth(number)) + number + L"  ";  // 将行号右对齐到四列再加间隔
             auto text = line.text;  // 复制源码文本，以免修改缓存中的原文
@@ -323,7 +349,8 @@ std::wstring Console::formatFrame(const Step& step, const Items& a, const Stats&
                 text.erase(0, text.find_first_not_of(L' '));  // 删除行首空格
                 if (textWidth(text) > limit) text = text.substr(0, limit - 3) + L"...";  // 仍然放不下则截短并加省略号
             }  // 结束条件分支
-            out += color ? highlight(text) : text;  // 支持颜色时为关键字着色，否则显示原文
+            if (color) out += highlight(text);
+            else out += text;
             out += spaces(limit - textWidth(text));  // 补满源码区剩余列数
         }  // 结束备选分支
         out += reset;  // 取消本行样式，避免影响下一行
@@ -341,8 +368,13 @@ std::wstring Console::formatFrame(const Step& step, const Items& a, const Stats&
         const int track = trackWidth(size.cols);  // 读取当前窗口对应的轨道宽度
         const int pos = ((pb.speedTenths - 5) * (track - 1) + 7) / 15;  // 将十分之一倍速映射到轨道位置，和点击换算对应
         out += spaces((size.cols - 23 - track) / 2);  // 为整组播放控件计算居中空白
-        if (color) out += pb.paused ? L"\x1b[30;48;2;0;177;211m" : L"\x1b[30;48;2;250;162;57m";  // 用不同背景色提示可开始或暂停
-        out += pb.paused ? L"[ 开始 ]" : L"[ 暂停 ]";  // 文字显示点击后会执行的操作
+        if (pb.paused) {
+            if (color) out += L"\x1b[30;48;2;0;177;211m";
+            out += L"[ 开始 ]";
+        } else {
+            if (color) out += L"\x1b[30;48;2;250;162;57m";
+            out += L"[ 暂停 ]";
+        }
         out += reset;  // 按钮绘制后恢复正常颜色
         out += L"   倍速  ";  // 添加滑块前的文字标签
         if (color) {  // 支持颜色时使用背景色绘制轨道
@@ -363,7 +395,8 @@ std::wstring Console::formatFrame(const Step& step, const Items& a, const Stats&
 int Console::textWidth(const std::wstring& s) {  // 估算文字在控制台占用的列数
     int width = 0;  // 从零开始累计宽度
     for (wchar_t c : s) {  // 依次读取每个宽字符
-        width += (c >= 0x2E80) ? 2 : 1;  // 按码值粗略估计中文占两列，其余占一列
+        if (c >= 0x2E80) width += 2;
+        else width += 1;
     }  // 结束遍历循环
     return width;  // 返回估算的显示宽度
 }  // 结束Console::textWidth 函数
@@ -386,5 +419,6 @@ std::wstring Console::padCenter(const std::wstring& s, int width) {  // 让文�
 }  // 结束Console::padCenter 函数
 
 std::wstring Console::spaces(int count) {  // 创建指定长度的空白串
-    return std::wstring(count > 0 ? static_cast<std::size_t>(count) : 0, L' ');  // 负数先归零，避免转成巨大的无符号长度
+    if (count <= 0) return L"";
+    return std::wstring(static_cast<std::size_t>(count), L' ');
 }  // 结束Console::spaces 函数

@@ -58,7 +58,8 @@ void App::generate() {  // 设置批量测试的样本参数和执行模式
         if (!id) return;  // 编号零直接回到主菜单
         if (id < 0) continue;  // 窗口变化时重新计算布局
         if (id == 1) {  // 用户已完成参数配置
-            compare(g, parallel ? workers : 1);  // 并行传入所选工作线程数，标准模式传一
+            if (parallel) compare(g, workers);
+            else compare(g, 1);
             return;  // 提前结束本次函数调用
         }  // 结束条件分支
         // 按钮编号的十位代表设置项，个位代表选项下标。比如 21 表示数量的第二项。
@@ -66,7 +67,10 @@ void App::generate() {  // 设置批量测试的样本参数和执行模式
         switch (id/10) {  // 十位标识选项类别
         case 1: g.distribution=i+1; break;  // 分布编号比数组下标大一
         case 2: g.size=sizes[i]; break;  // 保存用户选择的记录数
-        case 3: g.low=i==3 ? 0 : -bounds[i]; break;  // 最后一项为零，其余下界取负数
+        case 3:
+            if (i == 3) g.low = 0;
+            else g.low = -bounds[i];
+            break;
         case 4: g.high=bounds[i]; break;  // 更新关键字上界
         case 5: g.seed=seeds[i]; break;  // 保存随机种子便于复测
         case 6: g.percent=rates[i]; break;  // 保存大量重复模式的目标值
@@ -124,8 +128,11 @@ static void drawValues(Menu& menu, const Measurement& m, bool compact, const int
     const Stats& stats = m.row.stats;  // 引用计数轮保存的统计
     std::wostringstream ms;  // 用流控制时间显示精度
     ms << std::fixed << std::setprecision(6) << *m.median / 1e6;  // 纳秒除以一百万换成毫秒，保留六位小数
+    std::wstring stability;
+    if (m.row.guaranteed) stability = L"稳定";
+    else stability = L"不保证";
     std::wstring values[] = {ms.str(),std::to_wstring(stats.comparisons),std::to_wstring(stats.swaps),std::to_wstring(stats.moves()),  // 前四项是耗时、比较、交换和移动
-        std::to_wstring(stats.peakBytes),m.row.guaranteed ? L"稳定" : L"不保证",  // 随后列出登记空间峰值和算法稳定性承诺
+        std::to_wstring(stats.peakBytes), stability,
         std::to_wstring(stats.calls),std::to_wstring(stats.loops),std::to_wstring(stats.maxDepth)};  // 最后列出函数调用、循环和最大递归深度
     for (int j=0; j<9; ++j) {  // 按表头次序填入九个数值
         if (compact && j==4) { menu.next(); menu.label(L"                 "); }  // 窄窗口从第五列起换行并跳过排名和名称列
@@ -143,28 +150,35 @@ void App::ranking(const std::vector<Measurement>& results, int workers) {  // �
     int metric=1;  // 初始按第一列运行时间排序
     for (;;) {  // 切换指标或改变尺寸后重新排版
         const bool compact = io.measure().cols < 120;  // 宽度不足 120 列时改用紧凑布局
-        Menu menu(io,L"",compact ? 74 : 119);  // 根据模式设置表格最小宽度
+        int minWidth = 119;
+        const int* columnWidths = widths;
+        if (compact) {
+            minWidth = 74;
+            columnWidths = small;
+        }
+        Menu menu(io, L"", minWidth);
         menu.label(L"排名 算法        ");  // 先写固定的排名和算法名表头
         for (int j=0; j<9; ++j) {  // 为每个可排序指标创建表头按钮
             if (compact && j==4) { menu.next(); menu.label(L"                 "); }  // 紧凑布局第二行与下方数值对齐
-            menu.button(j+1,titles[j],metric==j+1,compact ? small[j] : widths[j]);  // 按钮编号从一开始，选中当前排名指标
+            menu.button(j + 1, titles[j], metric == j + 1, columnWidths[j]);
         }  // 结束遍历循环
         if (!compact) menu.next();  // 宽屏在表头和结果之间多留一行
         for (auto rank : Benchmark::rank(results,metrics[metric-1])) {  // 按选中代号对已有数据排名，不重新计时
             menu.next();  // 每项成绩另起一行
             const auto& m=results[rank.index];  // 通过排名条目中的索引取回原始结果
-            field(menu, rank.place ? std::to_wstring(rank.place) : L"-",5);  // 未取得有效排名时显示短横线
+            if (rank.place) field(menu, std::to_wstring(rank.place), 5);
+            else field(menu, L"-", 5);
             field(menu, Catalog::info(m.row.requested).title,12);  // 按目录名称填充算法列
             if (!rank.place) {  // 没有有效成绩时单独显示错误
                 menu.label(m.error);  // 输出测量失败原因
                 continue;  // 跳过后续语句，进入下一轮循环
             }  // 结束条件分支
-            drawValues(menu, m, compact, compact ? small : widths);  // 根据窗口布局选取对应宽度绘制各列
+            drawValues(menu, m, compact, columnWidths);
         }  // 结束遍历循环
         menu.next();  // 表格下方另起操作栏
         menu.button(0,L"返回首页");  // 提供退出排名页的按钮
-        menu.label(workers == 1 ? L"  标准模式 · 单线程" :  // 只有一个工作槽时显示标准模式
-            L"  并行模式 · " + std::to_wstring(workers) + L" 线程");  // 并行时补上线程数量
+        if (workers == 1) menu.label(L"  标准模式 · 单线程");
+        else menu.label(L"  并行模式 · " + std::to_wstring(workers) + L" 线程");
         int id=menu.wait(Menu::Align::Top);  // 指定置顶展示，等待表头或返回按钮点击
         if (!id) return;  // 编号零结束排名页
         if (id>0) metric=id;  // 只用正编号更新指标，负编号保留原选择并重画

@@ -85,7 +85,8 @@ const std::vector<Catalog::SourceLine>& Catalog::source(Algo id) {  // 取得某
     // 第一次打开源码面板时解析一次，后续动画帧共用这张表。
     static const SourceTable snippets = readSource();  // 局部静态对象只在首次调用时构建
     const auto index = static_cast<std::size_t>(id);  // 把枚举编号转换为数组索引
-    return snippets[index < snippets.size() ? index : 0];  // 越界时返回零号空列表
+    if (index < snippets.size()) return snippets[index];
+    return snippets[0];
 }  // 结束Catalog::source 函数
 
 bool Catalog::guaranteed(Algo id) {  // 查询稳定性承诺

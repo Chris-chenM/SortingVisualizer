@@ -47,7 +47,9 @@ void Ops::swapAt(Items& a, int i, int j, int line) {  // 交换记录并产生�
 
 void Ops::put(Items& a, Items& target, Area area, int i, Item value, int line) {  // 统一处理主数组或临时缓冲区的一次写入
     target[i] = value;  // 把整条记录放入目标下标
-    Action action = area == Area::Temp ? Action::Temp : Action::Write;  // 动画中区分临时写入和普通写入
+    Action action;
+    if (area == Area::Temp) action = Action::Temp;
+    else action = Action::Write;
 
     if (count_) {  // 决定是否维护写入计数
         if (area == Area::Main) {  // 这次写入落在原工作数组

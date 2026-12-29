@@ -77,7 +77,9 @@ void Probe::onStep(const Step& step, const Items& a, const Stats& stats) {  // �
 }  // 结束Probe::onStep 函数
 
 bool TestSuite::check(bool ok, const char* name) {  // 统一处理单个测试断言
-    std::cout << (ok ? "[PASS] " : "[FAIL] ") << name << '\n';  // 输出通过或失败标记及测试名称
+    if (ok) std::cout << "[PASS] ";
+    else std::cout << "[FAIL] ";
+    std::cout << name << '\n';
     if (!ok) {  // 仅在条件不满足时累加失败数
         ++failures_;  // 保留错误总数，不中断其他用例
     }  // 结束条件分支
@@ -104,9 +106,14 @@ bool TestSuite::expectVerify(const char* name, const Items& in, const Items& out
     const bool ok = c.ok == wantOk && knownOk && stableOk;  // 总体判定和两个稳定性条件必须同时满足
 
     if (!ok) {  // 仅在不符合预期时打印诊断
+        const char* stability = "N/A";
+        if (c.observedStable.has_value()) {
+            if (*c.observedStable) stability = "保序";
+            else stability = "失序";
+        }
         std::cout << "       ok=" << c.ok << " ordered=" << c.ordered  // 列出实际通过状态和顺序检查结果
                   << " sameRecords=" << c.sameRecords << " 稳定="  // 追加记录完整性状态
-                  << (c.observedStable.has_value() ? (*c.observedStable ? "保序" : "失序") : "N/A")  // 区分保序、失序与没有同键可判断三种情形
+                  << stability
                   << " 首差异=" << c.firstBad << " 说明=" << c.message << '\n';  // 列出首个异常下标和原因
     }  // 结束条件分支
     return check(ok, name);  // 把本例纳入统一统计
@@ -646,5 +653,6 @@ int TestSuite::runAll() {  // 测试总入口，以下各组共享失败计数
     }  // 结束局部作用域
 
     std::cout << "failures=" << failures_ << '\n';  // 输出失败断言总数
-    return failures_ == 0 ? 0 : 1;  // 全部通过返回零，否则让 CTest 收到失败状态
+    if (failures_ == 0) return 0;
+    return 1;
 }  // 结束TestSuite::runAll 函数

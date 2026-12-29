@@ -332,7 +332,8 @@ void Algorithms::tim(Items& a, Ops& op) {
             int k = top-2;
             int z = edge[top]-edge[top-1];
             int y = edge[k+1]-edge[k];
-            int x = k ? edge[k]-edge[k-1] : 0;
+            int x = 0;
+            if (k > 0) x = edge[k] - edge[k - 1];
             bool topTooShort = k > 0 && x <= y + z;
             bool previousTooShort = k > 1 && edge[k-1] - edge[k-2] <= x + y;
             bool violates = topTooShort || previousTooShort;

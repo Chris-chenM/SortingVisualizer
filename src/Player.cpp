@@ -1,24 +1,23 @@
-#include "Player.h"  // 引入动画播放器
+#include "Player.h"  
 
-#include "Console.h"  // 引入控制台绘图与输入接口
+#include "Console.h" 
 
-#include <chrono>  // 引入时钟和时间单位
-#include <algorithm>  // 引入查找、比较和范围处理等标准算法
-#include <thread>  // 引入线程与休眠操作
+#include <chrono>  
+#include <algorithm>  
+#include <thread>  
 
-Player::Player(Console& io) : io_(io) {}  // 用初始化列表把成员引用绑定到传入的控制台
+Player::Player(Console& io) : io_(io) {}  
 
-void Player::begin(const Items& original) {  // 为一轮新动画做准备
-    state_ = Playback{};  // 恢复默认倍速并清空旧等级
-    // 写回过程中某些值会暂时消失，整次播放共用初始样本的刻度。
-    auto& levels = state_.levels;  // 引用等级表，下面的插入直接修改播放器状态
-    for (const auto& item : original) {  // 逐个处理原始关键字
+void Player::begin(const Items& original) { 
+    state_ = Playback{};  
+    auto& levels = state_.levels;  
+    for (const auto& item : original) {  
         auto pos = levels.begin();  // 从最低等级开始找位置
         while (pos != levels.end() && *pos < item.key) ++pos;  // 停在首个不小于当前值的元素处
         if (pos == levels.end() || *pos != item.key) levels.insert(pos, item.key);  // 只插入新值，保证相等的数具有相同柱高
-    }  // 结束遍历循环
+    } 
     state_.paused = io_.interactive();  // 交互窗口先暂停，非交互运行无需等待
-}  // 结束Player::begin 函数
+}  
 
 void Player::setSpeed(int tenths) {  // 倍速参数以十分之一倍为单位
     state_.speedTenths = std::clamp(tenths, 5, 20);  // 把倍速限制在 0.5 到 2.0 倍

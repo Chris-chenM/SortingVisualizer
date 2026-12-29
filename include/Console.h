@@ -23,23 +23,26 @@ public:
     // 读取当前可见窗口的尺寸
     Size measure() const;  
 
-    // 把一整帧写到左上角；调用方负责每行等宽并用空格擦掉旧内容
-    void present(const std::wstring& screen) const;  // 将已拼好的画面一次提交给输出端
+    // 把整个界面显示到控制台上
+    void present(const std::wstring& screen) const;
 
     struct Point { int x, y; };  // 保存点击的列号和行号
-    Point click() const;  // 阻塞等待菜单输入，负坐标表示特殊事件
+    Point click() const;  // 等待用户操作
     bool color() const { return color_; }  // 查询能否输出颜色控制序列
     static int textWidth(const std::wstring& s);  // 估算字符串占用的屏幕列数
-    class PlaybackInput {  // 嵌套类，负责在对象存活期间管理输入模式
-    public:  // 以下接口可由类外调用
-        PlaybackInput();  // 构造时保存输入模式并尝试启用鼠标事件
-        ~PlaybackInput();  // 析构时恢复之前的输入配置
-        PlaybackInput(const PlaybackInput&) = delete;  // 禁止复制这份输入模式管理权
-        PlaybackInput& operator=(const PlaybackInput&) = delete;  // 禁止赋值覆盖原先保存的配置
-    private:  // 以下成员只供类内部使用
+
+    // 嵌套类，负责在对象存活期间管理输入模式
+    class PlaybackInput {  
+    public:  
+        PlaybackInput();  
+        ~PlaybackInput();  
+        PlaybackInput(const PlaybackInput&) = delete;  
+        PlaybackInput& operator=(const PlaybackInput&) = delete;  
+    private:  
         unsigned long original_{};  // 保存修改前的控制台输入标志位
         bool changed_{};  // 仅在设置成功后才需要恢复
-    };  // 结束PlaybackInput 类型定义
+    };  
+
     static constexpr int sliderEvent = 0x10000; // 与键盘字符区分
     static int buttonKey(int x, int y, Size size, bool done = false);  // 将控制栏坐标翻译成按键或滑块事件
     std::optional<int> pollKey(bool done = false);  // 非阻塞检查输入，没有操作时返回空值

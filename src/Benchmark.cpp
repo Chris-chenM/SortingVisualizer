@@ -200,7 +200,9 @@ std::optional<Count> Benchmark::value(const Measurement& m, char metric) {  // �
     case '2': return s.comparisons;  // 按关键字比较次数
     case '3': return s.swaps;  // 按交换次数
     case '4': return s.peakBytes;  // 按登记的辅助空间峰值
-    case '5': return m.row.guaranteed ? 0 : 1;  // 稳定算法取零，在升序排名中排在前面
+    case '5':
+        if (m.row.guaranteed) return 0;
+        return 1;
     case '6': return s.calls;  // 按已登记的函数调用次数
     case '7': return s.loops;  // 按循环体执行次数
     case '8': return s.maxDepth;  // 按最大递归层数

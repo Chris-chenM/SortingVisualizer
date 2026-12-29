@@ -1,5 +1,5 @@
-#pragma once  // 同一编译单元只包含本头文件一次
-#include "Types.h"  // 引入各模块共用的记录和配置类型
+#pragma once  
+#include "Types.h"  
 
 struct GenerateOptions {  // 集中保存生成样本的参数
     int size{15};  // 默认生成十五项
