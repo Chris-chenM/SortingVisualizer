@@ -1,2 +1,2 @@
-#pragma once
-inline constexpr wchar_t algorithmSource[] = LR"cpp(@ALGORITHM_SOURCE@)cpp";
+#pragma once  // 同一编译单元只包含本头文件一次
+inline constexpr wchar_t algorithmSource[] = LR"cpp(@ALGORITHM_SOURCE@)cpp";  // 配置时由 CMake 将算法文件原文填入宽字符原始字符串，供播放器读取

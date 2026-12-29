@@ -1,6 +1,6 @@
-#include "App.h"
+#include "App.h"  
 
-int main() {
-    App app;
-    return app.run();
-}
+int main() {  
+    App app;  
+    return app.run(); 
+} 
