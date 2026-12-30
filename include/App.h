@@ -29,9 +29,9 @@ public:
 private:  
     Console io;  
     void chooseDemo();  // 进入单算法演示选择页
-    std::vector<Algo> chooseAlgorithms(bool comparison, std::vector<Algo> selected);  // 按模式单选或多选，返回选中的算法列表
-    void compare(const GenerateOptions& options, int workers);  // 按数据配置和线程数运行性能测试
-    void generate();  // 让用户选择规模、分布及线程数
+    std::vector<Algo> chooseAlgorithms(bool comparison);  // 按模式单选或多选，返回选中的算法列表
+    void compare(const GenerateOptions& options, int workers);  // 选择算法并用同一份样本对比，测试期间显示各线程进度
+    void generate();  // 配置样本参数，选择串行或并行测试
     void play(Algo algo);  // 用固定样本演示一个算法
-    void ranking(const std::vector<Measurement>& results, int workers);  // 用已有测试结果生成排名页
+    void ranking(const std::vector<Measurement>& results, int workers);  // 点击表头切换排名指标，复用已有测量结果
 }; 

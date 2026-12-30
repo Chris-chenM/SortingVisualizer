@@ -50,9 +50,10 @@ void App::play(Algo algo) {
     }  
 }  
 
-void App::chooseDemo() {  // 管理连续多次演示
+// 管理连续多次演示
+void App::chooseDemo() {  
     while (true) {  // 允许播放后重新选择
-        auto selected = chooseAlgorithms(false, {});  // 每次进入单选菜单时都没有预选算法
+        auto selected = chooseAlgorithms(false);  // 每次进入单选菜单时都没有预选算法
         if (selected.empty()) return;  // 空列表表示返回首页
         play(selected.front());  // 单选结果的第一项就是要播放的算法
     }  // 结束循环
@@ -76,7 +77,8 @@ static void drawAlgorithmButtons(Menu& menu, const std::vector<Algo>& selected) 
 } 
 
 // 演示只能单选，对比可以多选
-std::vector<Algo> App::chooseAlgorithms(bool comparison, std::vector<Algo> selected) {  
+std::vector<Algo> App::chooseAlgorithms(bool comparison) {
+    std::vector<Algo> selected;
     while (true) {  // 每次修改选项后重新绘制
         std::wstring title;
         if (comparison) title = L"多算法对比    至少选择两种算法";

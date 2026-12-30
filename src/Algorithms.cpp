@@ -12,7 +12,6 @@ void Algorithms::run(Items& a, const RunConfig& cfg, Ops& op) {
         return;
     }
 
-    op.setRange(0, n);
     switch (cfg.algo) {
     case Algo::Bubble:    bubble(a, op); break;
     case Algo::Insertion: insertion(a, 0, n, op); break;
@@ -23,7 +22,7 @@ void Algorithms::run(Items& a, const RunConfig& cfg, Ops& op) {
     case Algo::Heap:      heap(a, 0, n, op); break;
     case Algo::Intro:     intro(a, op); break;
     case Algo::Tim:       tim(a, op); break;
-    case Algo::Hybrid:    hybrid(a, op, cfg.requireStable); break;
+    case Algo::Hybrid:    hybrid(a, op); break;
     case Algo::Merge: {
         Items temp(a.size());
         Scope buffer(op, static_cast<Count>(temp.size() * sizeof(Item)));
@@ -49,7 +48,6 @@ void Algorithms::mergeSort(Items& a, Items& temp, int lo, int hi, Ops& op) {
 
 void Algorithms::merge(Items& a, Items& temp, int lo, int mid, int hi, Ops& op) {
     Scope call(op, false);
-    op.setRange(lo, hi);
     int left = lo;
     int right = mid;
     for (int k = lo; k < hi; ++k) {
@@ -65,7 +63,7 @@ void Algorithms::merge(Items& a, Items& temp, int lo, int mid, int hi, Ops& op) 
         op.loop();
         op.write(a, k, temp[k], __LINE__);
     }
-    op.mark(a, Action::Local, lo, hi, __LINE__);
+    op.mark(a, Action::Local, __LINE__);
 }
 
 // 冒泡排序
@@ -119,7 +117,7 @@ void Algorithms::insertion(Items& a, int lo, int hi, Ops& op) {
             op.write(a, j + 1, key, __LINE__);
         }
 
-        op.mark(a, Action::Local, lo, i + 1, __LINE__);
+        op.mark(a, Action::Local, __LINE__);
     }
 }
 
@@ -145,14 +143,13 @@ void Algorithms::selection(Items& a, Ops& op) {
             op.swapAt(a, i, minIndex, __LINE__);
         }
 
-        op.mark(a, Action::Fixed, 0, i + 1, __LINE__);
+        op.mark(a, Action::Fixed, __LINE__);
     }
 }
 
 // 折半插入排序
 void Algorithms::binary(Items& a, int lo, int sorted, int hi, Ops& op) {
     Scope call(op, false);
-    op.setRange(lo, hi);
     for (int i = sorted; i < hi; ++i) {
         op.loop();
         Ref held{Area::Held, -1, a[i]};
@@ -203,7 +200,6 @@ void Algorithms::sift(Items& a, int lo, int root, int hi, Ops& op) {
 
 void Algorithms::heap(Items& a, int lo, int hi, Ops& op) {
     Scope call(op, false);
-    op.setRange(lo, hi);
     for (int i = lo + (hi-lo)/2 - 1; i >= lo; --i) {
         op.loop();
         sift(a, lo, i, hi, op);
@@ -220,7 +216,6 @@ void Algorithms::quick(Items& a, int lo, int hi, int budget, Ops& op) {
     Scope call(op, true);
     while (hi - lo > 1) {
         op.loop();
-        op.setRange(lo, hi);
         if (budget >= 0 && hi - lo <= 8) {
             insertion(a, lo, hi, op);
             return;
@@ -268,7 +263,7 @@ void Algorithms::intro(Items& a, Ops& op) {
 }
 
 // 复合排序
-void Algorithms::hybrid(Items& a, Ops& op, bool stable) {
+void Algorithms::hybrid(Items& a, Ops& op) {
     Scope call(op, false);
     const int n = static_cast<int>(a.size());
     int drops = 0;
@@ -281,7 +276,7 @@ void Algorithms::hybrid(Items& a, Ops& op, bool stable) {
     bool nearlyReversed = drops >= n - 1 - n / 10;
     if (n <= 12) {
         insertion(a, 0, n, op);
-    } else if (stable || nearlySorted || nearlyReversed) {
+    } else if (nearlySorted || nearlyReversed) {
         tim(a, op);
     } else {
         intro(a, op);
@@ -307,7 +302,6 @@ void Algorithms::tim(Items& a, Ops& op) {
         op.loop();
         const int start = edge[top];
         int end = start + 1;
-        op.setRange(start, n);
         if (end < n) {
             bool down = op.cmp(a, start, end, __LINE__) > 0;
             ++end;

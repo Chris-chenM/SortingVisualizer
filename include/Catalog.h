@@ -4,11 +4,8 @@
 
 // 一个算法的全部元数据：界面、校验、排名都从这里读
 struct Info { 
-    const wchar_t* title;      // 例如 L"A1 冒泡"
-    const wchar_t* typical;    // 典型时间复杂度
-    const wchar_t* space;      // 辅助空间
+    const wchar_t* title;      // 例如 L"冒泡排序"
     bool stable;               // 是否理论稳定
-    int staticLoops;           // 静态循环嵌套层数
     const wchar_t* function;  // 保存实现函数的名称
 };  
 

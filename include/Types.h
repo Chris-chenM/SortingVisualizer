@@ -34,26 +34,25 @@ enum class Algo {
 // 排序运行配置
 struct RunConfig { 
     Algo algo{Algo::Bubble};  
-    bool requireStable{false};  // 默认不强制要求稳定
 };  
 
-// 动作里的值来自哪个区域：主数组、临时数组、暂存键、基准、桶
-enum class Area { Main, Temp, Held, Pivot, Bucket, None };  
+// 动作里的值来自哪个区域：主数组、临时数组、暂存键、基准
+enum class Area { Main, Temp, Held, Pivot, None };
 
 // 标识当前帧的操作类型，供绘图分支使用
-enum class Action { Start, Compare, Swap, Temp, Write, Pivot, Local, Fixed, Decide, Done };  
+enum class Action { Start, Compare, Swap, Temp, Write, Local, Fixed, Done };
 
 // 动作中的操作数：类型、下标和值
 struct Ref {  
-    static Ref at(const Items& a, int i) {  // 静态工具函数，可以直接用 Ref::at 调用
-        Ref ref;  // 建立一个操作数描述
-        ref.area = Area::Main;  // 标明记录来自主数组
-        ref.index = i;  // 保存记录所在下标
+    static Ref at(const Items& a, int i) {  
+        Ref ref; 
+        ref.area = Area::Main;  
+        ref.index = i; 
         ref.value = a[i];  // 复制当时的值，后续数组变化不影响它
-        return ref;  // 返回完整的操作数信息
+        return ref;  
     } 
-    Area area{Area::None};  // 默认没有指定来源
-    int index{-1};  // 负一表示没有有效下标
+    Area area{Area::None}; 
+    int index{-1};  
     Item value{};  // 保存记录快照
 }; 
 
@@ -80,8 +79,6 @@ struct Step {
     int line{ 0 };  // Algorithms.cpp 实际行号
     Ref left{};  // 第一个操作数
     Ref right{};  // 第二个操作数
-    int lo{-1};  // 当前区间起点
-    int hi{-1};  // 当前区间右边界
 };  
 
 // 保存一次校验的结果
@@ -97,18 +94,15 @@ struct Check {  // 记录校验结果和错误位置
 
 // 待排序的样本
 struct Sample { 
-    Count id{0};  // 标记这批样本的编号
     Items original;  // 保存待排序的原始数据
-    std::wstring description;  // 待排序数据的特点
 }; 
 
 // 一次运行的汇总：请求的算法、计数、校验结论、是否承诺稳定
 struct Row {  
-    Algo requested{ Algo::Bubble };  // 本次请求执行的算法
+    Algo requested{ Algo::Bubble };  
     Stats stats{};  // 本次运行的统计结果
     Check check{};  // 本次运行的校验结论
     bool guaranteed{false};  // 算法是否稳定
-    std::string failure;  // 运行失败的说明
 }; 
 
 // 排序运行结果
@@ -118,7 +112,7 @@ struct RunResult {  // 一次演示结束后交给上层的信息
     bool cancelled{false};  // 是否被用户取消
 }; 
 
-// 用户在播放中按 B 取消时抛出，由 Runner 捕获后把结果标记为 cancelled
+// 用户在播放中点击返回时抛出，由 Runner 捕获后把结果标记为 cancelled
 struct Cancelled {}; 
 
 // 基类：排序动作接收接口
@@ -129,8 +123,8 @@ public:
 };  
 
 // 播放器的显示状态
-struct Playback {  // 绘制和控制动画所需的播放状态
-    std::vector<int> levels;  // 原始样本中互不重复的数值，按升序排列
+struct Playback { 
+	std::vector<int> levels;  // 柱子的高度，按下标对应主数组
     bool paused{true};  // 默认先显示初始帧，等待开始
     int speedTenths{10};  // 以 0.1 倍为一档
     int delayMs() const { return (1500 + speedTenths / 2) / speedTenths; }  // 以一倍速 150 毫秒为基准，整数除法前加半个除数做四舍五入

@@ -17,7 +17,7 @@ private:
     void quick(Items&, int lo, int hi, int budget, Ops&);  // 三路划分，预算决定是否切换算法
     void intro(Items&, Ops&);  // 计算划分预算后调用快排
     void tim(Items&, Ops&);  // 识别自然有序段并按长度归并
-    void hybrid(Items&, Ops&, bool stable);  // 依据数据特征和稳定性要求选择算法
+    void hybrid(Items&, Ops&);  // 依据数据特征选择算法
     void bubble(Items& a, Ops& op);  // 比较并交换相邻记录
     void insertion(Items& a, int lo, int hi, Ops& op);  // 对左闭右开区间直接插入
     void selection(Items& a, Ops& op);  // 每轮选择剩余记录中的最小项

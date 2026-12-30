@@ -1,75 +1,70 @@
-#pragma once  
+#pragma once
 
-#include <string>  
+#include <string>
 
-#include "Types.h"  
+#include "Types.h"
 
-// 终端初始化与整屏刷新
-// Windows 控制台的显示和输入
-class Console {  
-public:  
-    struct Size {  // 窗口大小
-        int cols{0};  // 水平方向的列数
-        int rows{0};  // 垂直方向的行数
-    };  
+// 封装 Windows 控制台。菜单和播放器通过它读取鼠标、测量窗口和显示画面。
+class Console {
+public:
+    struct Size {
+        int cols{0};
+        int rows{0};
+    };
 
-    Console(); 
-    ~Console();  
+    Console();
+    ~Console();
 
-    
-    Console(const Console&) = delete;  // 禁止拷贝构造
-    Console& operator=(const Console&) = delete;  // 禁止拷贝赋值
+    Console(const Console&) = delete;
+    Console& operator=(const Console&) = delete;
 
-    // 读取当前可见窗口的尺寸
-    Size measure() const;  
+    Size measure() const;  // 获取可见窗口的列数和行数
 
-    // 把整个界面显示到控制台上
-    void present(const std::wstring& screen) const;
+    void present(const std::wstring& screen) const;  // 把排好版的整屏文字一次性写出
 
-    struct Point { int x, y; };  // 保存点击的列号和行号
-    Point click() const;  // 等待用户操作
-    bool color() const { return color_; }  // 查询能否输出颜色控制序列
-    static int textWidth(const std::wstring& s);  // 估算字符串占用的屏幕列数
+    struct Point { int x, y; };
+    Point click() const;  // 菜单停在当前页，等待点击或窗口变化
+    bool color() const { return color_; }
+    static int textWidth(const std::wstring& s);  // 估算文字占用的字符格数
 
-    // 嵌套类，负责在对象存活期间管理输入模式
-    class PlaybackInput {  
-    public:  
-        PlaybackInput();  
-        ~PlaybackInput();  
-        PlaybackInput(const PlaybackInput&) = delete;  
-        PlaybackInput& operator=(const PlaybackInput&) = delete;  
-    private:  
-        unsigned long original_{};  // 保存修改前的控制台输入标志位
-        bool changed_{};  // 仅在设置成功后才需要恢复
-    };  
+    // 进入应用时开启鼠标输入，离开时恢复输入设置。
+    class PlaybackInput {
+    public:
+        PlaybackInput();
+        ~PlaybackInput();
+        PlaybackInput(const PlaybackInput&) = delete;
+        PlaybackInput& operator=(const PlaybackInput&) = delete;
+    private:
+        unsigned long original_{};
+        bool changed_{};
+    };
 
-    static constexpr int sliderEvent = 0x10000; // 与键盘字符区分
-    static int buttonKey(int x, int y, Size size, bool done = false);  // 将控制栏坐标翻译成按键或滑块事件
-    std::optional<int> pollKey(bool done = false);  // 非阻塞检查输入，没有操作时返回空值
-    // 输出是不是真正的控制台（重定向/管道时为 false，播放时不等待按键）
-    bool interactive() const;  // 检查输入端和输出端是否都连接到控制台
+    static constexpr int sliderEvent = 0x10000;  // 滑块事件码减去该值可得到倍速的十倍
+    static int buttonKey(int x, int y, Size size, bool done = false);  // 把控制栏坐标转换为播放命令
+    std::optional<int> pollKey(bool done = false);  // 动画每帧检查输入，没有操作时立即返回
+    bool interactive() const;  // 判断输入和输出是否都连接到控制台
 
-    // 拼出一帧完整画面，不直接输出；present 负责真正写屏幕
-    std::wstring format(const Step& step, const Items& a, const Stats& stats,  // 结合当前动作、数组和统计生成画面
-                        const Playback& pb) const;  // 读取播放状态，不修改控制台成员
+    // format 读取当前窗口参数，formatFrame 按指定尺寸排版，最后由 present 写屏。
+    std::wstring format(const Step& step, const Items& a, const Stats& stats,
+                        const Playback& pb) const;
 
-    static std::wstring formatFrame(const Step& step, const Items& a, const Stats& stats,  // 静态排版函数，测试时可以直接指定窗口参数
-                                    const Playback& pb, Size size, bool color);  // 指定播放状态、窗口尺寸和颜色开关
+    static std::wstring formatFrame(const Step& step, const Items& a, const Stats& stats,
+                                    const Playback& pb, Size size, bool color);
 
-private:  // 以下成员只供类内部使用
-    bool draggingSpeed_{};  // 记录鼠标是否正在拖动倍速滑块
-    static std::wstring drawBars(const Step& step, const Items& a, const Playback& pb,  // 根据数值等级和当前操作绘制横向条形图
-                                 int first, int count, int visible, int cols, bool color);  // 指定首项、条数、可见行数、列数和颜色
-    static std::wstring highlight(const std::wstring& text);  // 为代码单词添加颜色控制序列
-    static int trackWidth(int cols);  // 按可用列数计算滑动条长度
-    unsigned long outputMode_{};  // 缓存原始输出模式，退出时恢复
-    bool color_{};  // 记录是否成功开启终端颜色支持
-    // 按显示宽度右补空格 / 居中
-    static std::wstring padRight(const std::wstring& s, int width);  // 在文字右边补空格对齐列宽
-    static std::wstring padCenter(const std::wstring& s, int width);  // 在文字左右分配空白用于居中
-    static std::wstring spaces(int count);  // 生成指定列数的空格
+private:
+    bool draggingSpeed_{};  // 只有先按住滑块，移动鼠标才会调速
+    // 绘制可见范围内的横条，并突出本帧涉及的下标。
+    static std::wstring drawBars(const Step& step, const Items& a, const Playback& pb,
+                                 int first, int count, int visible, int cols, bool color);
+    static std::wstring highlight(const std::wstring& text);  // 为源码中的关键字、数字等着色
+    static int trackWidth(int cols);
+    unsigned long outputMode_{};
+    bool color_{};
+    static std::wstring padRight(const std::wstring& s, int width);
+    static std::wstring spaces(int count);
 
-    unsigned int oldOutput_{0}; // 原输出代码页
-    unsigned int oldInput_{0};  // 原输入代码页
-    bool cursorVisible_{true};  // 原光标可见性
-};  // 结束Console 类型定义
+    // 保存原始代码页和光标状态，退出程序时恢复。
+    unsigned int oldOutput_{0};
+    unsigned int oldInput_{0};
+    bool cursorVisible_{true};
+};
